@@ -1,0 +1,72 @@
+package handlers
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/binit2-1/punyurl/apps/api/internal/services"
+)
+
+type Links struct {
+	Code        string    `json:"code"`
+	OriginalUrl string    `json:"original_url"`
+	CreatedAt   time.Time `json:"created_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	ClickCount  int64     `json:"click_count"`
+}
+
+type LinksHandler struct {
+	db *sql.DB
+}
+
+func NewLinksHandler(db *sql.DB) *LinksHandler {
+	return &LinksHandler{
+		db: db,
+	}
+}
+
+func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	var req Links
+
+	err := json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		http.Error(w, "Link is invalid", http.StatusBadRequest)
+		return
+	}
+
+	code, err := services.Shortener(6)
+	if err != nil {
+		http.Error(w, "failed to generate code", http.StatusInternalServerError)
+		return
+	}
+
+	_, err = lh.db.ExecContext(
+		ctx,
+		`INSERT INTO Links (code, original_url) VALUES ($1, $2)`,
+		code,
+		req.OriginalUrl,
+	)
+
+	if err != nil {
+		http.Error(w, "failed to create link", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"code" : code,
+		"short_url" : "http://localhost:8000/" + code,
+	})
+
+}
+
+func (lh LinksHandler) GetLink(w http.ResponseWriter, r *http.Request) {
+
+}

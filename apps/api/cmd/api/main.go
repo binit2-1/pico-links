@@ -14,15 +14,22 @@ import (
 func main() {
 
 	cfg := config.MustLoad()
-	_, err := db.Connect(cfg.DbUrl)
+	db, err := db.Connect(cfg.DbUrl)
 	if err != nil {
 		log.Fatalf("main.db.Connect: %v", err)
 	}
 	fmt.Println("Database Connected")
 
+	lh := handlers.NewLinksHandler(db)
+
 	mux := http.NewServeMux()
 
+	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
+
+	//links
+	mux.HandleFunc("POST /api/v1/links/shorten", lh.ShortenLink)
+
 
 	srv := http.Server{
 		Addr:         ":" + cfg.Port,
