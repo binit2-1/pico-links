@@ -29,6 +29,7 @@ func main() {
 
 	//links
 	mux.HandleFunc("POST /api/v1/links/shorten", lh.ShortenLink)
+	mux.HandleFunc("GET /{code}", lh.RedirectLink)
 
 
 	srv := http.Server{

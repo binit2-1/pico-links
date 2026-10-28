@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -61,12 +62,36 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 
 	_ = json.NewEncoder(w).Encode(map[string]string{
-		"code" : code,
-		"short_url" : "http://localhost:8000/" + code,
+		"code":      code,
+		"short_url": "http://localhost:8080/" + code,
 	})
 
 }
 
-func (lh LinksHandler) GetLink(w http.ResponseWriter, r *http.Request) {
+func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	code := r.PathValue("code")
+
+	var original_url string
+
+	err := lh.db.QueryRowContext(
+		ctx,
+		`SELECT original_url 
+		FROM links
+		WHERE code=$1`,
+		code,
+	).Scan(&original_url)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "link not found", http.StatusNotFound)
+		return
+	}
+
+	if err != nil {
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, original_url, http.StatusFound)
 
 }
