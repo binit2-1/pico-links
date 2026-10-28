@@ -2,6 +2,7 @@
   "name": "puny-url",
   "private": true,
   "scripts": {
+    "db:exec" : "docker exec -it puny-url-postgres-1 psql -U punyurl -d punyurl",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
