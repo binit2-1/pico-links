@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
 import type { ShortenedLink } from "@/types/links";
 import { linksService } from "@/services/links.service";
+import { isValidUrl } from "@/lib/url-validation";
 
 const IDLE_PASTELS = ["#FFBF7A", "#FDB6DC", "#A7C7E7", "#C3B1E1", "#B5EAD7"];
 const STATUS_COLORS = { error: "#FF6961", success: "#8BF2B3" };
@@ -49,10 +50,15 @@ const UrlInput = () => {
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if(!isValidUrl(url)) {
+      setError("Enter a valid URL, e.g. https://example.com")
+      setStatus("error")
+      return
+    }
+
     setStatus("loading");
     setError("");
-
-    
 
     try {
       const link = await linksService.shortenLink({ original_url: url });
@@ -88,7 +94,7 @@ const UrlInput = () => {
       >
         <input
           id="url"
-          type="url"
+          type="text"
           required
           placeholder="Enter URL"
           aria-label="URL to shorten"
@@ -105,8 +111,8 @@ const UrlInput = () => {
           {status === "loading" ? <LoaderCircle className="size-5 animate-spin" /> : <ArrowUp className="size-5" strokeWidth={2.5} />}
         </button>
       </form>
-      <p role="status" className="sr-only">
-        {error}
+      <p role="status" className="mt-2 text-sm text-(--status)">
+        {status === "error" && error}
       </p>
 
       {links.length > 0 && (
