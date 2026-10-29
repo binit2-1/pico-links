@@ -34,7 +34,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	app_url := config.MustLoad().AppUrl
 
-	var req Links
+	var req CreateLinkRequest
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -63,9 +63,9 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
-	_ = json.NewEncoder(w).Encode(map[string]string{
-		"code":      code,
-		"short_url": app_url + code,
+	_ = json.NewEncoder(w).Encode(CreateLinkResponse{
+		Code:     code,
+		ShortURL: app_url + code,
 	})
 
 }
