@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
+	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
 )
 
@@ -56,7 +57,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if err != nil {
-		http.Error(w, "failed to create link", http.StatusInternalServerError)
+		httpx.Error(w, http.StatusInternalServerError, "failed to create link", httpx.CodeInternalError)
 		return
 	}
 
@@ -85,12 +86,12 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	).Scan(&original_url)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, "link not found", http.StatusNotFound)
+		httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
 		return
 	}
 
 	if err != nil {
-		http.Error(w, "internal server error", http.StatusInternalServerError)
+		httpx.Error(w, http.StatusInternalServerError, "internal server error", httpx.CodeInternalError)
 		return
 	}
 
