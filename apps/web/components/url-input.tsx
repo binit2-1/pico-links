@@ -31,16 +31,38 @@ const UrlInput = () => {
     return () => clearTimeout(timer);
   }, [status]);
 
+  useEffect(()=> {
+    const savedLinks = localStorage.getItem("links")
+
+    if(savedLinks) {
+      
+      try {
+        setLinks(JSON.parse(savedLinks))
+      } catch (error) {
+        console.error("Corrupted local storage found, resetting links storage.", error);
+        localStorage.removeItem("links");
+        setLinks([]);
+      }
+    }
+
+  }, [])
+
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     setStatus("loading");
     setError("");
 
+    
+
     try {
       const link = await linksService.shortenLink({ original_url: url });
-      setLinks((current) => [link, ...current].slice(0, MAX_LINKS));
+      const updatedLinks = [link, ...links].slice(0, MAX_LINKS)
+      setLinks(updatedLinks);
+      localStorage.setItem("links", JSON.stringify(updatedLinks))
       setUrl("");
       setStatus("success");
+
+
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create link");
       setStatus("error");
