@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/binit2-1/punyurl/apps/api/internal/config"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
 )
 
@@ -31,6 +32,7 @@ func NewLinksHandler(db *sql.DB) *LinksHandler {
 func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
+	app_url := config.MustLoad().AppUrl
 
 	var req Links
 
@@ -63,7 +65,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	_ = json.NewEncoder(w).Encode(map[string]string{
 		"code":      code,
-		"short_url": "http://localhost:8080/" + code,
+		"short_url": app_url + code,
 	})
 
 }

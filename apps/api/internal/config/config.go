@@ -7,9 +7,10 @@ import (
 )
 
 type Config struct {
-	Port  string
-	Env   string
-	DbUrl string
+	Port   string
+	Env    string
+	DbUrl  string
+	AppUrl string
 }
 
 func MustLoad() Config {
@@ -30,10 +31,16 @@ func MustLoad() Config {
 		panic("DATABASE_URL is required")
 	}
 
+	appUrl := os.Getenv("APP_URL")
+	if appUrl == "" {
+		panic("APP_URL is required")
+	}
+
 	return Config{
-		Port:  port,
-		Env:   env,
-		DbUrl: dbUrl,
+		Port:   port,
+		Env:    env,
+		DbUrl:  dbUrl,
+		AppUrl: appUrl,
 	}
 
 }
