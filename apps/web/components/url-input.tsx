@@ -79,11 +79,11 @@ const UrlInput = () => {
 
   return (
     <div
-      className="relative w-md"
+      className="relative w-full max-w-md"
       style={{ "--status": statusColor, "--pastel": idlePastel } as React.CSSProperties}
     >
       <form
-        className="flex h-14 items-center gap-2 rounded-none border-2 border-(--status) bg-white pr-2 pl-4 transition-colors duration-300"
+        className="flex h-12 items-center gap-2 rounded-none border-2 border-(--status) bg-white pr-1.5 pl-3 transition-colors duration-300 sm:h-14 sm:pr-2 sm:pl-4"
         onSubmit={handleSubmit}
       >
         <input
@@ -94,7 +94,7 @@ const UrlInput = () => {
           aria-label="URL to shorten"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-base text-neutral-900 outline-none placeholder:text-neutral-400"
+          className="min-w-10 flex-1 bg-transparent text-base text-neutral-900 outline-none placeholder:text-neutral-400"
         />
         <button
           type="submit"
@@ -120,7 +120,7 @@ const UrlInput = () => {
                 href={link.short_url}
                 target="_blank"
                 rel="noreferrer"
-                className="truncate text-sm text-neutral-900 hover:underline"
+                className="min-w-0 flex-1 truncate text-sm text-neutral-900 hover:underline"
               >
                 {link.short_url}
               </a>
