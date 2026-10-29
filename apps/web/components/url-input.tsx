@@ -1,6 +1,10 @@
-import * as React from "react";
+"use client"
+
+import {useEffect, useState} from "react";
 import { HighlightButton } from "@/components/buttons/highlight-button";
 import { cn } from "@/lib/utils";
+import { Link } from "@/types/links";
+import { linksService } from "@/services/links.service";
 
 // Light-page well: a soft hairline outline, a darker top that fades lighter toward the
 // bottom, and a gentle inset shadow so the field reads as pressed into the page.
@@ -14,12 +18,45 @@ const UrlInput = ({
   className,
   ...props
 }: React.InputHTMLAttributes<HTMLInputElement>) => {
+
+  const [url, setUrl] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [createdLink, setCreatedLink] = useState<Link | null>(null);
+  
+
+  const handleSubmit = async(e:React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    setCreatedLink(null);
+
+    try {
+      const link = await linksService.shortenLink({
+        original_url: url,
+      })
+
+      setCreatedLink(link);
+      setError("");
+    } catch(err){
+      setError(
+        err instanceof Error ? err.message : "Failed to create link",
+      );
+    } finally {
+      setLoading(false)
+    }
+
+  }
+
   return (
     <div className="flex h-full w-full items-center justify-center">
-      <form className="flex flex-row items-center gap-2">
+      <form className="flex flex-row items-center gap-2" onSubmit={handleSubmit}>
         <input
-          type="text"
+          id="url"
+          type="url"
           placeholder="Enter URL"
+          value={url}
+          onChange={(e)=> setUrl(e.target.value)}
           className={cn(
             "h-12 w-md rounded-[10px] border px-4 text-sm font-medium caret-blue-500 outline-none",
             "transition-[background-color,box-shadow,color] duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]",
@@ -33,8 +70,10 @@ const UrlInput = ({
           variant="default"
           highlightColor="rgb(255 255 255 / 0.95)"
           borderColor="rgb(255 255 255 / 1)"
+          type="submit"
+          disabled={loading}
         >
-          Shorten
+          {loading ? "Shortening" : "Shorten"}
         </HighlightButton>
       </form>
     </div>

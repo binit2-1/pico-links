@@ -9,6 +9,7 @@ import (
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
 	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/handlers"
+	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
 )
 
 func main() {
@@ -24,6 +25,8 @@ func main() {
 
 	mux := http.NewServeMux()
 
+	handler := middleware.CORS(mux)
+
 	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
 
@@ -34,7 +37,7 @@ func main() {
 
 	srv := http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      mux,
+		Handler:      handler,
 		ReadTimeout:  time.Second * 10,
 		WriteTimeout: time.Second * 30,
 		IdleTimeout:  time.Second * 60,
