@@ -100,6 +100,22 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	_, err = lh.db.ExecContext(
+		ctx,
+		`UPDATE links SET click_count = click_count + 1 WHERE code = $1`,
+		code,
+	)
+
+	if err != nil {
+		httpx.Error(
+			w,
+			http.StatusInternalServerError,
+			"Failed to update click count",
+			httpx.CodeInternalError,
+		)
+		return
+	}
+
 	http.Redirect(w, r, original_url, http.StatusFound)
 
 }
