@@ -1,81 +1,119 @@
 "use client"
 
-import {useEffect, useState} from "react";
-import { HighlightButton } from "@/components/buttons/highlight-button";
-import { cn } from "@/lib/utils";
-import { Link } from "@/types/links";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
+import type { ShortenedLink } from "@/types/links";
 import { linksService } from "@/services/links.service";
 
-// Light-page well: a soft hairline outline, a darker top that fades lighter toward the
-// bottom, and a gentle inset shadow so the field reads as pressed into the page.
-const INPUT_SURFACE =
-  "border-transparent bg-linear-to-b from-[#ececec] to-[#f4f4f4] text-neutral-900 placeholder:text-neutral-400 " +
-  "shadow-[0_0_0_1px_rgb(0_0_0/0.1),inset_0_2px_4px_rgb(0_0_0/0.12),inset_0_0_0_1px_rgb(0_0_0/0.04),0_1px_0_rgb(255_255_255/0.9)] " +
-  "hover:from-[#e8e8e8] hover:to-[#f1f1f1] " +
-  "focus:from-[#e6e6e6] focus:to-[#f0f0f0] focus:shadow-[0_0_0_1px_rgb(0_0_0/0.14),inset_0_2px_5px_rgb(0_0_0/0.16),inset_0_0_0_1px_rgb(0_0_0/0.05),0_1px_0_rgb(255_255_255/0.9)]";
+const IDLE_PASTELS = ["#FFBF7A", "#FDB6DC", "#A7C7E7", "#C3B1E1", "#B5EAD7"];
+const STATUS_COLORS = { error: "#FF6961", success: "#8BF2B3" };
+const STATUS_RESET_MS = 2000;
+const MAX_LINKS = 5;
 
-const UrlInput = ({
-  className,
-  ...props
-}: React.InputHTMLAttributes<HTMLInputElement>) => {
+// Picked once per page load on the client; the server renders the first pastel.
+const clientPastel = IDLE_PASTELS[Math.floor(Math.random() * IDLE_PASTELS.length)];
+const useIdlePastel = () =>
+  useSyncExternalStore(() => () => {}, () => clientPastel, () => IDLE_PASTELS[0]);
 
+type Status = "idle" | "loading" | "error" | "success";
+
+const UrlInput = () => {
+  const idlePastel = useIdlePastel();
   const [url, setUrl] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [createdLink, setCreatedLink] = useState<Link | null>(null);
-  
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState("");
+  const [links, setLinks] = useState<ShortenedLink[]>([]);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  const handleSubmit = async(e:React.FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (status !== "error" && status !== "success") return;
+    const timer = setTimeout(() => setStatus("idle"), STATUS_RESET_MS);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setCreatedLink(null);
+    setStatus("loading");
+    setError("");
 
     try {
-      const link = await linksService.shortenLink({
-        original_url: url,
-      })
-
-      setCreatedLink(link);
-      setError("");
-    } catch(err){
-      setError(
-        err instanceof Error ? err.message : "Failed to create link",
-      );
-    } finally {
-      setLoading(false)
+      const link = await linksService.shortenLink({ original_url: url });
+      setLinks((current) => [link, ...current].slice(0, MAX_LINKS));
+      setUrl("");
+      setStatus("success");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create link");
+      setStatus("error");
     }
+  };
 
-  }
+  const copyLink = async ({ code, short_url }: ShortenedLink) => {
+    await navigator.clipboard.writeText(short_url);
+    setCopiedCode(code);
+    setTimeout(() => setCopiedCode((current) => (current === code ? null : current)), STATUS_RESET_MS);
+  };
+
+  const statusColor = status === "error" || status === "success" ? STATUS_COLORS[status] : idlePastel;
 
   return (
-    <div className="flex h-full w-full items-center justify-center">
-      <form className="flex flex-row items-center gap-2" onSubmit={handleSubmit}>
+    <div
+      className="relative w-md"
+      style={{ "--status": statusColor, "--pastel": idlePastel } as React.CSSProperties}
+    >
+      <form
+        className="flex h-14 items-center gap-2 rounded-none border-2 border-(--status) bg-white pr-2 pl-4 transition-colors duration-300"
+        onSubmit={handleSubmit}
+      >
         <input
           id="url"
           type="url"
+          required
           placeholder="Enter URL"
+          aria-label="URL to shorten"
           value={url}
-          onChange={(e)=> setUrl(e.target.value)}
-          className={cn(
-            "h-12 w-md rounded-[10px] border px-4 text-sm font-medium caret-blue-500 outline-none",
-            "transition-[background-color,box-shadow,color] duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]",
-            "disabled:pointer-events-none disabled:opacity-50",
-            INPUT_SURFACE,
-            className,
-          )}
-          {...props}
+          onChange={(e) => setUrl(e.target.value)}
+          className="min-w-0 flex-1 bg-transparent text-base text-neutral-900 outline-none placeholder:text-neutral-400"
         />
-        <HighlightButton
-          variant="default"
-          highlightColor="rgb(255 255 255 / 0.95)"
-          borderColor="rgb(255 255 255 / 1)"
+        <button
           type="submit"
-          disabled={loading}
+          disabled={status === "loading"}
+          aria-label="Shorten"
+          className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-none bg-(--status) text-[#FAFAFA] transition-[background-color,scale] duration-300 active:scale-95 disabled:cursor-wait"
         >
-          {loading ? "Shortening" : "Shorten"}
-        </HighlightButton>
+          {status === "loading" ? <LoaderCircle className="size-5 animate-spin" /> : <ArrowUp className="size-5" strokeWidth={2.5} />}
+        </button>
       </form>
+      <p role="status" className="sr-only">
+        {error}
+      </p>
+
+      {links.length > 0 && (
+        <ul className="absolute top-full mt-3 flex w-full flex-col gap-2">
+          {links.map((link) => (
+            <li
+              key={link.code}
+              className="flex h-12 items-center justify-between gap-2 rounded-none bg-(--pastel) pr-2 pl-4 shadow-[inset_0_0_10px_rgb(255_255_255/0.6),0_0_6px_var(--pastel)] animate-in fade-in slide-in-from-top-1"
+            >
+              <a
+                href={link.short_url}
+                target="_blank"
+                rel="noreferrer"
+                className="truncate text-sm text-neutral-900 hover:underline"
+              >
+                {link.short_url}
+              </a>
+              <button
+                type="button"
+                onClick={() => copyLink(link)}
+                aria-label={`Copy ${link.short_url}`}
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-none text-neutral-900 hover:bg-white/40 active:scale-95"
+              >
+                {copiedCode === link.code ? <Check className="size-4" /> : <Copy className="size-4" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 };

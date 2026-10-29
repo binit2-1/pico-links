@@ -7,7 +7,7 @@ export async function apiRequest<T>(
     const response = await fetch(`${API_URL}${path}`, {
         ...options,
         headers: {
-            "Content-Type": "applcation/json",
+            "Content-Type": "application/json",
             ...options.headers
         }
     })

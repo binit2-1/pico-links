@@ -1,9 +1,6 @@
-export interface Link {
+export interface ShortenedLink {
   code: string;
-  original_url: string;
-  created_at: string;
-  expires_at: string | null;
-  click_count: number;
+  short_url: string;
 }
 
 export interface CreateLinkInput {
