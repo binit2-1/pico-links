@@ -2,12 +2,11 @@
   "name": "puny-url",
   "main": "apps/web/worker/index.js",
   "compatibility_date": "2026-10-13",
+  // API_URL (the Go API's public address) is set in the dashboard under
+  // Settings > Variables and secrets, so deploys must not wipe it.
+  "keep_vars": true,
   "assets": {
     "directory": "apps/web/out",
     "binding": "ASSETS"
-  },
-  "vars": {
-    // Public address of the Go API on Render. Replace before deploying.
-    "API_URL": "https://REPLACE-ME.onrender.com"
   }
 }
