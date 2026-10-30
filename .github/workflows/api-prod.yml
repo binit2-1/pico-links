@@ -12,7 +12,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fails fast if the image doesn't build, before touching the database.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t punyurl-api apps/api
+
   migrate-and-deploy:
+    needs: build
     runs-on: ubuntu-latest
     environment: production
     defaults:
@@ -37,7 +45,7 @@ jobs:
           ENV: production
           APP_URL: https://unused.invalid/
 
-      # Runs only after migrations succeed. Turn off Render's own auto-deploy so it doesn't race this.
+      # Runs only after migrations succeed. Render builds the image from apps/api/Dockerfile.
       - name: Deploy API on Render
         if: env.RENDER_DEPLOY_HOOK_URL != ''
         run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"

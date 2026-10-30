@@ -1,0 +1,9 @@
+.env
+.env.*
+bin
+tmp
+.air.toml
+Makefile
+package.json
+Dockerfile
+.dockerignore
