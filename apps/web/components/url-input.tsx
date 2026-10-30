@@ -1,12 +1,14 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
+import { ArrowDownRight, Check, Copy, LoaderCircle } from "lucide-react";
 import type { ShortenedLink } from "@/types/links";
 import { linksService } from "@/services/links.service";
 import { isValidUrl } from "@/lib/url-validation";
+import Button from "@/components/ui/button";
 
-const IDLE_PASTELS = ["#FFBF7A", "#FDB6DC", "#A7C7E7", "#C3B1E1", "#B5EAD7"];
+const IDLE_PASTELS = ["#FFD6FF", "#E7C6FF", "#C8B6FF", "#B8C0FF", "#BBD0FF"];
+const LINK_SHADES = ["#FFD6FF", "#C8B6FF", "#BBD0FF", "#B9EBD8", "#FFDCC2"];
 const STATUS_COLORS = { error: "#FF6961", success: "#8BF2B3" };
 const STATUS_RESET_MS = 2000;
 const MAX_LINKS = 5;
@@ -84,12 +86,9 @@ const UrlInput = () => {
   const statusColor = status === "error" || status === "success" ? STATUS_COLORS[status] : idlePastel;
 
   return (
-    <div
-      className="relative w-full max-w-md"
-      style={{ "--status": statusColor, "--pastel": idlePastel } as React.CSSProperties}
-    >
+    <div className="relative w-full max-w-xl" style={{ "--status": statusColor } as React.CSSProperties}>
       <form
-        className="flex h-12 items-center gap-2 rounded-none border-2 border-(--status) bg-white pr-1.5 pl-3 transition-colors duration-300 sm:h-14 sm:pr-2 sm:pl-4"
+        className="flex items-end gap-3 border-b-2 border-dashed border-(--status) pb-2 transition-colors duration-300"
         onSubmit={handleSubmit}
       >
         <input
@@ -100,47 +99,47 @@ const UrlInput = () => {
           aria-label="URL to shorten"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="min-w-10 flex-1 bg-transparent text-base text-neutral-900 outline-none placeholder:text-neutral-400"
+          className="min-w-10 flex-1 bg-transparent text-xl text-neutral-900 outline-none placeholder:text-neutral-500 sm:text-2xl"
         />
-        <button
-          type="submit"
-          disabled={status === "loading"}
-          aria-label="Shorten"
-          className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-none bg-(--status) text-[#FAFAFA] transition-[background-color,scale] duration-300 active:scale-95 disabled:cursor-wait"
-        >
-          {status === "loading" ? <LoaderCircle className="size-5 animate-spin" /> : <ArrowUp className="size-5" strokeWidth={2.5} />}
-        </button>
+        <Button type="submit" tone={statusColor} disabled={status === "loading"}>
+          <span className={status === "loading" ? "invisible" : undefined}>Shorten</span>
+          {status === "loading" && <LoaderCircle className="absolute size-5 animate-spin" />}
+        </Button>
       </form>
-      <p role="status" className="mt-2 text-sm text-(--status)">
+      <p role="status" className="mt-2 text-sm text-red-700">
         {status === "error" && error}
       </p>
 
       {links.length > 0 && (
-        <ul className="absolute top-full mt-3 flex w-full flex-col gap-2">
-          {links.map((link) => (
-            <li
-              key={link.code}
-              className="flex h-12 items-center justify-between gap-2 rounded-none bg-(--pastel) pr-2 pl-4 shadow-[inset_0_0_10px_rgb(255_255_255/0.6),0_0_6px_var(--pastel)] animate-in fade-in slide-in-from-top-1"
-            >
-              <a
-                href={link.short_url}
-                target="_blank"
-                rel="noreferrer"
-                className="min-w-0 flex-1 truncate text-sm text-neutral-900 hover:underline"
+        <div className="absolute top-full mt-3 w-full">
+          <p className="mb-2 text-xs tracking-widest text-neutral-600 uppercase">Recent</p>
+          <ul className="flex flex-col gap-2">
+            {links.map((link, index) => (
+              <li
+                key={link.code}
+                className="flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-1"
               >
-                {link.short_url}
-              </a>
-              <button
-                type="button"
-                onClick={() => copyLink(link)}
-                aria-label={`Copy ${link.short_url}`}
-                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-none text-neutral-900 hover:bg-white/40 active:scale-95"
-              >
-                {copiedCode === link.code ? <Check className="size-4" /> : <Copy className="size-4" />}
-              </button>
-            </li>
-          ))}
-        </ul>
+                <a
+                  href={link.short_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-w-0 items-center gap-2 text-sm text-neutral-900 hover:underline"
+                >
+                  <ArrowDownRight className="size-4 shrink-0 text-neutral-600" />
+                  <span className="truncate">{link.short_url}</span>
+                </a>
+                <Button
+                  size="icon"
+                  tone={LINK_SHADES[index % LINK_SHADES.length]}
+                  onClick={() => copyLink(link)}
+                  aria-label={`Copy ${link.short_url}`}
+                >
+                  {copiedCode === link.code ? <Check className="size-4" /> : <Copy className="size-4" />}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
