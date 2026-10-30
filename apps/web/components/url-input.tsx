@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownRight, Check, Copy, LoaderCircle } from "lucide-react";
+import { ArrowDownRight, Check, Copy, LoaderCircle, X } from "lucide-react";
 import type { ShortenedLink } from "@/types/links";
 import { linksService } from "@/services/links.service";
 import { isValidUrl } from "@/lib/url-validation";
@@ -83,6 +83,16 @@ const UrlInput = () => {
     setTimeout(() => setCopiedCode((current) => (current === code ? null : current)), STATUS_RESET_MS);
   };
 
+  const clearLinks = async() => {
+    try{
+      localStorage.removeItem("links");
+      setLinks([]);
+    } catch(err) {
+      setError(err instanceof Error ? err.message : "Failed to delete links");
+      setStatus("error")
+    }
+  } 
+
   const statusColor = status === "error" || status === "success" ? STATUS_COLORS[status] : idlePastel;
 
   return (
@@ -112,8 +122,19 @@ const UrlInput = () => {
 
       {links.length > 0 && (
         <div className="absolute top-full mt-3 w-full">
-          <p className="mb-2 text-xs tracking-widest text-neutral-600 uppercase">Recent</p>
-          <ul className="flex flex-col gap-2">
+          <div className="w-full flex flex-row justify-between">
+            <p className="mb-2 text-xs tracking-widest text-neutral-600 uppercase">
+              Recent
+            </p>
+            <p 
+              className="mb-2 flex flex-row text-xs tracking-widest text-neutral-600 uppercase gap-2 cursor-pointer hover:text-neutral-900"
+              onClick={clearLinks}
+            >
+              <span><X className="size-4"/></span>
+              Clear
+            </p>
+          </div>
+          <ul className="flex flex-col gap-2 mt-2">
             {links.map((link, index) => (
               <li
                 key={link.code}
