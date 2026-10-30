@@ -1,0 +1,13 @@
+{
+  "name": "puny-url",
+  "main": "apps/web/worker/index.js",
+  "compatibility_date": "2026-10-13",
+  "assets": {
+    "directory": "apps/web/out",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    // Public address of the Go API on Render. Replace before deploying.
+    "API_URL": "https://REPLACE-ME.onrender.com"
+  }
+}

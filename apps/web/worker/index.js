@@ -1,5 +1,5 @@
-// Cloudflare Pages "advanced mode" worker. Serves the static export, and forwards
-// the API and short-link requests to the Go API (env.API_URL, e.g. https://x.onrender.com).
+// Cloudflare Worker in front of the static export (apps/web/out). Real files are served
+// by the assets binding; /api/* and short-link paths (/{code}) are forwarded to the Go API.
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);

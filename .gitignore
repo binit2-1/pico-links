@@ -42,3 +42,5 @@ yarn-error.log*
 
 #skills
 .agents/*
+# Cloudflare
+.wrangler/
