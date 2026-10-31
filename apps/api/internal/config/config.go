@@ -14,6 +14,17 @@ type Config struct {
 	JwtSecret string
 }
 
+func MustLoadDatabaseURL() string {
+	godotenv.Load()
+
+	dbUrl := os.Getenv("DATABASE_URL")
+	if dbUrl == "" {
+		panic("DATABASE_URL is required")
+	}
+
+	return dbUrl
+}
+
 func MustLoad() Config {
 	godotenv.Load()
 

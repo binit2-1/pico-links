@@ -36,14 +36,10 @@ jobs:
           go-version-file: apps/api/go.mod
 
       # Applies only migrations Neon hasn't seen yet; a no-op when there are none.
-      # config.MustLoad also demands PORT, ENV and APP_URL, which migrations don't use.
       - name: Run migrations on Neon
         run: make migrate-up-prod
         env:
           PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
-          PORT: "8080"
-          ENV: production
-          APP_URL: https://unused.invalid/
 
       # Runs only after migrations succeed. Render builds the image from apps/api/Dockerfile.
       - name: Deploy API on Render

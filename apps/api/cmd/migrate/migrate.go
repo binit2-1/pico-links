@@ -26,7 +26,7 @@ func runMigrationCommand(args []string) error {
 
 	case "up", "down":
 
-		m, err := migrate.New("file://migrations", config.MustLoad().DbUrl)
+		m, err := migrate.New("file://migrations", config.MustLoadDatabaseURL())
 		if err != nil {
 			return fmt.Errorf("migration.New: %w", err)
 		}
@@ -57,9 +57,7 @@ func runMigrationCommand(args []string) error {
 			return fmt.Errorf("invalid migration version: %w", err)
 		}
 
-		cfg := config.MustLoad()
-
-		m, err := migrate.New("file://migrations", cfg.DbUrl)
+		m, err := migrate.New("file://migrations", config.MustLoadDatabaseURL())
 		if err != nil {
 			return fmt.Errorf("migration.New: %w", err)
 		}
