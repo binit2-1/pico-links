@@ -1,4 +1,4 @@
-.PHONY: build run migrate-up migrate-up-prod migrate-down migrate-new
+.PHONY: build run migrate-up migrate-up-prod migrate-down migrate-new migrate-force
 
 build: 
 	@go build -o bin/main ./cmd/api
@@ -8,6 +8,10 @@ run:
 
 migrate-up: 
 	@go run ./cmd/migrate up
+
+migrate-force:
+	@test -n "$(version)" || (echo "Usage: make migrate-force version=1"; exit 1)
+	@go run ./cmd/migrate force "$(version)"
 
 migrate-up-prod:
 	@test -n "$(PROD_DATABASE_URL)" || (echo "Usage: PROD_DATABASE_URL=<neon url> make migrate-up-prod"; exit 1)
