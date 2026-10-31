@@ -25,9 +25,8 @@ func runMigrationCommand(args []string) error {
 		return createMigration(args[1])
 
 	case "up", "down":
-		cfg := config.MustLoad()
 
-		m, err := migrate.New("file://migrations", cfg.DbUrl)
+		m, err := migrate.New("file://migrations", config.MustLoad().DbUrl)
 		if err != nil {
 			return fmt.Errorf("migration.New: %w", err)
 		}
