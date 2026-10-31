@@ -27,6 +27,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	handler := middleware.CORS(mux)
+	_ = middleware.AUTH(mux)
 
 	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
@@ -34,7 +35,7 @@ func main() {
 	//auth
 	mux.HandleFunc("POST /api/v1/auth/register", a.RegisterUser)
 	mux.HandleFunc("POST /api/v1/auth/login", a.LoginUser)
-
+	mux.HandleFunc("GET /api/v1/auth/refresh", a.RefreshToken)
 
 	//links
 	mux.HandleFunc("POST /api/v1/links/shorten", lh.ShortenLink)

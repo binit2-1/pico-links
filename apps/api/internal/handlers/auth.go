@@ -151,3 +151,91 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	})
 
 }
+
+func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	cookie, err := r.Cookie("refresh_token")
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Refresh token missing", httpx.CodeUnauthenticated)
+		return
+	}
+
+	oldHash := services.HashRefreshToken(cookie.Value)
+
+	//begin transaction
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		httpx.Error(w, 500, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	defer tx.Rollback()
+
+	var userId string
+
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT user_id
+		FROM sessions
+		WHERE refresh_token_hash=$1
+		AND revoked_at IS NULL
+		AND expires_at > NOW()
+		FOR UPDATE`,
+		oldHash,
+	).Scan(
+		&userId,
+	)
+
+	if err != nil {
+		httpx.Error(w, http.StatusUnauthorized, "Invalid refresh token", httpx.CodeUnauthenticated)
+		return
+	}
+
+	newAccessToken, err := services.GenerateAccessToken(userId)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Token generation failed", httpx.CodeInternalError)
+		return
+	}
+
+	newRefreshToken, err := services.GenerateRefreshToken()
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Token generation failed", httpx.CodeInternalError)
+		return
+	}
+
+	newHash := services.HashRefreshToken(newRefreshToken)
+
+	_, err = a.db.ExecContext(
+		ctx,
+		`UPDATE users 
+		SET refresh_token_hash=$1,
+		expires_at=$2 WHERE 
+		WHERE refresh_token_hash = $3`,
+		newHash,
+		time.Now().Add(30*24*time.Hour),
+		oldHash,
+	)
+
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Failed to refresh session", httpx.CodeInternalError)
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Failed to refresh session", httpx.CodeInternalError)
+		return
+	}
+
+	services.SetAuthCookie(w, newAccessToken, newRefreshToken, 15*60, 30*24*60*60)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"message": "Token refreshed successfully",
+	})
+
+}
+
+

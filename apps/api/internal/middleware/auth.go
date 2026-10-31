@@ -1,0 +1,32 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/binit2-1/punyurl/apps/api/internal/services"
+)
+
+type contextKey string
+
+const UserIDKey contextKey = "user_id"
+
+func AUTH(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		cookie, err := r.Cookie("access_token")
+		if err != nil {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		claims, err := services.ValidateAccessToken(cookie.Value)
+		if err != nil {
+			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
+			return
+		}
+
+		ctx = context.WithValue(ctx, UserIDKey, claims.UserId)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
