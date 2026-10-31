@@ -5,6 +5,7 @@ export async function apiRequest<T>(
     options: RequestInit = {},
 ): Promise<T> {
     const response = await fetch(`${API_URL}${path}`, {
+        credentials: "include",
         ...options,
         headers: {
             "Content-Type": "application/json",
@@ -13,7 +14,8 @@ export async function apiRequest<T>(
     })
 
     if (!response.ok) {
-        throw new Error(`API request failed: ${response.status}`);
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error?.message ?? `API request failed: ${response.status}`);
     }
 
     if (response.status === 204) {

@@ -20,7 +20,7 @@ const Navbar = () => (
       >
         <GithubLogo weight="fill" className="size-5" />
       </Button>
-      <Button tone="#FFDCC2">Login</Button>
+      <Button href="/login" tone="#FFDCC2">Login</Button>
     </nav>
   </header>
 );
