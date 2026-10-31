@@ -11,3 +11,14 @@ type CreateRegisterResponse struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 }
+
+type CreateLoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+type CreateLoginResponse struct {
+	Message  string `json:"message"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+}

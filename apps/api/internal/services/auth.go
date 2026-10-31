@@ -1,6 +1,11 @@
 package services
 
-import "golang.org/x/crypto/bcrypt"
+import (
+	"net/http"
+
+	"github.com/binit2-1/punyurl/apps/api/internal/config"
+	"golang.org/x/crypto/bcrypt"
+)
 
 func HashPassword(OriginalPassword string) (string, error) {
 
@@ -10,4 +15,34 @@ func HashPassword(OriginalPassword string) (string, error) {
 	}
 
 	return string(bytes), nil
+}
+
+func VerifyPassword(hashedPassword, password string) bool {
+	err := bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(password))
+	if err != nil {
+		return false
+	}
+	return true
+}
+
+func SetAuthCookie(w http.ResponseWriter, accessToken, refreshToken string, accessMaxAge, refreshMaxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "access_token",
+		Value:    accessToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   config.MustLoad().Env == "production",
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   accessMaxAge,
+	})
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "refresh_token",
+		Value:    refreshToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   config.MustLoad().Env == "production",
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   refreshMaxAge,
+	})
 }

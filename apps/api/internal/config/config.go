@@ -7,10 +7,11 @@ import (
 )
 
 type Config struct {
-	Port   string
-	Env    string
-	DbUrl  string
-	AppUrl string
+	Port      string
+	Env       string
+	DbUrl     string
+	AppUrl    string
+	JwtSecret string
 }
 
 func MustLoad() Config {
@@ -36,11 +37,17 @@ func MustLoad() Config {
 		panic("APP_URL is required")
 	}
 
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		panic("JWT_SECRET is required")
+	}
+
 	return Config{
 		Port:   port,
 		Env:    env,
 		DbUrl:  dbUrl,
 		AppUrl: appUrl,
+		JwtSecret: jwtSecret,
 	}
 
 }

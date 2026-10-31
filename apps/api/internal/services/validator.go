@@ -3,6 +3,7 @@ package services
 import (
 	"net/mail"
 	"net/url"
+	"strings"
 )
 
 func ValidateUrl(originalUrl string) bool {
@@ -17,7 +18,6 @@ func ValidateUrl(originalUrl string) bool {
 
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
 }
-
 
 func ValidateRegister(username, email, password string) bool {
 
@@ -35,5 +35,18 @@ func ValidateRegister(username, email, password string) bool {
 
 	return addr.Address == email
 
+}
+
+func ValidateLogin(email, password string) bool {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) == 0 {
+		return false
+	}
+
+	if len(password) == 0 {
+		return false
+	}
+
+	return true
 
 }

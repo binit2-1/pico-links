@@ -33,6 +33,7 @@ func main() {
 
 	//auth
 	mux.HandleFunc("POST /api/v1/auth/register", a.RegisterUser)
+	mux.HandleFunc("POST /api/v1/auth/login", a.LoginUser)
 
 
 	//links
