@@ -1,8 +1,11 @@
 package services
 
-import "net/url"
+import (
+	"net/mail"
+	"net/url"
+)
 
-func Validate(originalUrl string) bool {
+func ValidateUrl(originalUrl string) bool {
 	if originalUrl == "" {
 		return false
 	}
@@ -13,4 +16,24 @@ func Validate(originalUrl string) bool {
 	}
 
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+
+func ValidateRegister(username, email, password string) bool {
+
+	//email validation
+	if len(email) < 3 || len(email) > 254 {
+		return false
+	}
+
+	addr, err := mail.ParseAddress(email)
+	if err != nil {
+		return false
+	}
+
+	//TODO: username and password validation
+
+	return addr.Address == email
+
+
 }

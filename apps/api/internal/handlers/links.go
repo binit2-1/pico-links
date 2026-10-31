@@ -43,7 +43,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !services.Validate(req.OriginalUrl) {
+	if !services.ValidateUrl(req.OriginalUrl) {
 		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Enter Valid URL", httpx.CodeValidationFailed, "URL Field missing")
 		return
 	}

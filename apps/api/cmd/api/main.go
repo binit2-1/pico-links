@@ -22,6 +22,7 @@ func main() {
 	fmt.Println("Database Connected")
 
 	lh := handlers.NewLinksHandler(db)
+	a := handlers.NewAuthHandler(db)
 
 	mux := http.NewServeMux()
 
@@ -29,6 +30,10 @@ func main() {
 
 	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
+
+	//auth
+	mux.HandleFunc("POST /api/v1/auth/register", a.RegisterUser)
+
 
 	//links
 	mux.HandleFunc("POST /api/v1/links/shorten", lh.ShortenLink)
