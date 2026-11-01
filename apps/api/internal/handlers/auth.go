@@ -3,10 +3,12 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
+	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
 )
 
@@ -238,4 +240,39 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 
 }
 
+func (a AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	userId, ok := ctx.Value(middleware.UserIDKey).(string)
+	if !ok {
+		httpx.Error(w, http.StatusUnauthorized, "Unauthorized", httpx.CodeUnauthenticated)
+		return
+	}
 
+	var res GetMeResponse
+	err := a.db.QueryRowContext(
+		ctx,
+		`SELECT id, username, email
+		FROM users
+		WHERE id=$1`,
+		userId,
+	).Scan(
+		&res.ID,
+		&res.Username,
+		&res.Email,
+	)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		httpx.Error(w, http.StatusNotFound, "User Not found", httpx.CodeNotFound)
+		return
+	}
+
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(res)
+
+}

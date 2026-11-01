@@ -22,3 +22,9 @@ type CreateLoginResponse struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 }
+
+type GetMeResponse struct {
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Email    string `json:"email"`
+}

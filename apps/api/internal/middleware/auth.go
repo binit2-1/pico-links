@@ -30,3 +30,9 @@ func AUTH(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
+
+func Protect(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		AUTH(handler).ServeHTTP(w, r)
+	}
+}
