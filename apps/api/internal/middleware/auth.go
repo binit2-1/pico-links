@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
@@ -16,12 +17,14 @@ func AUTH(next http.Handler) http.Handler {
 		ctx := r.Context()
 		cookie, err := r.Cookie("access_token")
 		if err != nil {
+			slog.Debug("auth: access token cookie missing", "path", r.URL.Path)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
 
 		claims, err := services.ValidateAccessToken(cookie.Value)
 		if err != nil {
+			slog.Warn("auth: access token rejected", "path", r.URL.Path, "err", err)
 			http.Error(w, "Invalid or expired token", http.StatusUnauthorized)
 			return
 		}

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -21,12 +22,14 @@ type Links struct {
 }
 
 type LinksHandler struct {
-	db *sql.DB
+	db     *sql.DB
+	logger *slog.Logger
 }
 
-func NewLinksHandler(db *sql.DB) *LinksHandler {
+func NewLinksHandler(db *sql.DB, logger *slog.Logger) *LinksHandler {
 	return &LinksHandler{
-		db: db,
+		db:     db,
+		logger: logger,
 	}
 }
 
@@ -39,17 +42,20 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
+		lh.logger.Warn("shorten: malformed request body", "err", err)
 		httpx.Error(w, http.StatusBadRequest, "Link is invalid", httpx.CodeMalformedJSON)
 		return
 	}
 
 	if !services.ValidateUrl(req.OriginalUrl) {
+		lh.logger.Warn("shorten: invalid url", "url", req.OriginalUrl)
 		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Enter Valid URL", httpx.CodeValidationFailed, "URL Field missing")
 		return
 	}
 
 	code, err := services.Shortener(6)
 	if err != nil {
+		lh.logger.Error("shorten: code generation failed", "err", err)
 		http.Error(w, "failed to generate code", http.StatusInternalServerError)
 		return
 	}
@@ -62,9 +68,12 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if err != nil {
+		lh.logger.Error("shorten: insert link failed", "code", code, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "failed to create link", httpx.CodeInternalError)
 		return
 	}
+
+	lh.logger.Info("shorten: link created", "code", code)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -91,11 +100,13 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	).Scan(&original_url)
 
 	if errors.Is(err, sql.ErrNoRows) {
+		lh.logger.Info("redirect: code not found", "code", code)
 		httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
 		return
 	}
 
 	if err != nil {
+		lh.logger.Error("redirect: link lookup failed", "code", code, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "internal server error", httpx.CodeInternalError)
 		return
 	}
@@ -107,6 +118,7 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if err != nil {
+		lh.logger.Error("redirect: click count update failed", "code", code, "err", err)
 		httpx.Error(
 			w,
 			http.StatusInternalServerError,

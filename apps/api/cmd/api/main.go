@@ -1,32 +1,38 @@
 package main
 
 import (
-	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
 	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/handlers"
+	"github.com/binit2-1/punyurl/apps/api/internal/logger"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
 )
 
 func main() {
 
 	cfg := config.MustLoad()
+
+	logger := logger.New(cfg.Env)
+	slog.SetDefault(logger)
+
 	db, err := db.Connect(cfg.DbUrl)
 	if err != nil {
-		log.Fatalf("main.db.Connect: %v", err)
+		logger.Error("database connection failed", "err", err)
+		os.Exit(1)
 	}
-	fmt.Println("Database Connected")
+	logger.Info("database connected")
 
-	lh := handlers.NewLinksHandler(db)
-	a := handlers.NewAuthHandler(db)
+	lh := handlers.NewLinksHandler(db, logger)
+	a := handlers.NewAuthHandler(db, logger)
 
 	mux := http.NewServeMux()
 
-	handler := middleware.CORS(mux)
+	handler := middleware.Logging(logger)(middleware.CORS(mux))
 
 	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
@@ -51,10 +57,11 @@ func main() {
 		IdleTimeout:  time.Second * 60,
 	}
 
-	fmt.Printf("Server running at %s", cfg.Port)
+	logger.Info("server starting", "port", cfg.Port, "env", cfg.Env)
 
 	if err := srv.ListenAndServe(); err != nil {
-		log.Fatalf("server failed: %v", err)
+		logger.Error("server failed", "err", err)
+		os.Exit(1)
 	}
 
 }
