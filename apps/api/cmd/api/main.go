@@ -32,7 +32,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	handler := middleware.Logging(logger)(middleware.CORS(mux))
+	handler := middleware.WithRequestID(middleware.Logging(logger)(middleware.CORS(mux)))
 
 	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)

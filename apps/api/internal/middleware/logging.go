@@ -34,6 +34,7 @@ func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 			}
 
 			logger.Log(r.Context(), level, "request",
+				"request_id", RequestID(r.Context()),
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", sw.status,

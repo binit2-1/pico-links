@@ -10,6 +10,7 @@ import (
 
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
+	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
 )
 
@@ -36,26 +37,27 @@ func NewLinksHandler(db *sql.DB, logger *slog.Logger) *LinksHandler {
 func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
+	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	app_url := config.MustLoad().AppUrl
 
 	var req CreateLinkRequest
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		lh.logger.Warn("shorten: malformed request body", "err", err)
+		log.Warn("shorten: malformed request body", "err", err)
 		httpx.Error(w, http.StatusBadRequest, "Link is invalid", httpx.CodeMalformedJSON)
 		return
 	}
 
 	if !services.ValidateUrl(req.OriginalUrl) {
-		lh.logger.Warn("shorten: invalid url", "url", req.OriginalUrl)
+		log.Warn("shorten: invalid url", "url", req.OriginalUrl)
 		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Enter Valid URL", httpx.CodeValidationFailed, "URL Field missing")
 		return
 	}
 
 	code, err := services.Shortener(6)
 	if err != nil {
-		lh.logger.Error("shorten: code generation failed", "err", err)
+		log.Error("shorten: code generation failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "failed to generate code", httpx.CodeInternalError)
 		return
 	}
@@ -68,12 +70,12 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if err != nil {
-		lh.logger.Error("shorten: insert link failed", "code", code, "err", err)
+		log.Error("shorten: insert link failed", "code", code, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "failed to create link", httpx.CodeInternalError)
 		return
 	}
 
-	lh.logger.Info("shorten: link created", "code", code)
+	log.Info("shorten: link created", "code", code)
 
 	httpx.Success(w, http.StatusCreated, "Link created successfully", CreateLinkResponse{
 		Code:     code,
@@ -84,6 +86,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	code := r.PathValue("code")
 
 	var original_url string
@@ -97,13 +100,13 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	).Scan(&original_url)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		lh.logger.Info("redirect: code not found", "code", code)
+		log.Info("redirect: code not found", "code", code)
 		httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
 		return
 	}
 
 	if err != nil {
-		lh.logger.Error("redirect: link lookup failed", "code", code, "err", err)
+		log.Error("redirect: link lookup failed", "code", code, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "internal server error", httpx.CodeInternalError)
 		return
 	}
@@ -115,7 +118,7 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if err != nil {
-		lh.logger.Error("redirect: click count update failed", "code", code, "err", err)
+		log.Error("redirect: click count update failed", "code", code, "err", err)
 		httpx.Error(
 			w,
 			http.StatusInternalServerError,
