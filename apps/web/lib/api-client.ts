@@ -41,5 +41,6 @@ export async function apiRequest<T>(
         return undefined as T;
     }
 
-    return response.json() as Promise<T>;
+    const body = await response.json();
+    return body.success?.data as T;
 }

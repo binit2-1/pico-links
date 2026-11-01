@@ -71,11 +71,7 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 
 	a.logger.Info("register: user created", "username", req.Username)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-
-	_ = json.NewEncoder(w).Encode(CreateRegisterResponse{
-		Message:  "User created succesfully",
+	httpx.Success(w, http.StatusCreated, "User created successfully", CreateRegisterResponse{
 		Username: req.Username,
 		Email:    req.Email,
 	})
@@ -89,7 +85,7 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
 		a.logger.Warn("login: malformed request body", "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "internal server error", httpx.CodeInternalError)
+		httpx.Error(w, http.StatusBadRequest, "Invalid request body", httpx.CodeMalformedJSON)
 		return
 	}
 
@@ -165,10 +161,7 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 
 	services.SetAuthCookie(w, accessToken, refreshToken, 15*60, 30*24*60*60)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(CreateLoginResponse{
-		Message:  "Login successfull",
+	httpx.Success(w, http.StatusOK, "Login successful", CreateLoginResponse{
 		Email:    user.Email,
 		Username: user.Username,
 	})
@@ -191,7 +184,7 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
 		a.logger.Error("refresh: begin tx failed", "err", err)
-		httpx.Error(w, 500, "Internal Server Error", httpx.CodeInternalError)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
@@ -265,12 +258,7 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 
 	services.SetAuthCookie(w, newAccessToken, newRefreshToken, 15*60, 30*24*60*60)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-
-	_ = json.NewEncoder(w).Encode(map[string]string{
-		"message": "Token refreshed successfully",
-	})
+	httpx.Success(w, http.StatusOK, "Token refreshed successfully", nil)
 
 }
 
@@ -308,8 +296,6 @@ func (a AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(res)
+	httpx.Success(w, http.StatusOK, "User fetched successfully", res)
 
 }

@@ -8,7 +8,6 @@ export interface RegisterInput extends LoginInput {
 }
 
 export interface AuthResponse {
-  message: string;
   username: string;
   email: string;
 }

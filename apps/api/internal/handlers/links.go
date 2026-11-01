@@ -56,7 +56,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	code, err := services.Shortener(6)
 	if err != nil {
 		lh.logger.Error("shorten: code generation failed", "err", err)
-		http.Error(w, "failed to generate code", http.StatusInternalServerError)
+		httpx.Error(w, http.StatusInternalServerError, "failed to generate code", httpx.CodeInternalError)
 		return
 	}
 
@@ -75,10 +75,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	lh.logger.Info("shorten: link created", "code", code)
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-
-	_ = json.NewEncoder(w).Encode(CreateLinkResponse{
+	httpx.Success(w, http.StatusCreated, "Link created successfully", CreateLinkResponse{
 		Code:     code,
 		ShortURL: app_url + code,
 	})

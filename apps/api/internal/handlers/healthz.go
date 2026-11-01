@@ -1,12 +1,11 @@
 package handlers
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
+)
 
 func Health(w http.ResponseWriter, r *http.Request) {
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	w.Write([]byte(`{
-			"status" : "ok"
-	}`))
+	httpx.Success(w, http.StatusOK, "ok", nil)
 }

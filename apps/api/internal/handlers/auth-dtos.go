@@ -7,7 +7,6 @@ type CreateRegisterRequest struct {
 }
 
 type CreateRegisterResponse struct {
-	Message  string `json:"message"`
 	Username string `json:"username"`
 	Email    string `json:"email"`
 }
@@ -18,7 +17,6 @@ type CreateLoginRequest struct {
 }
 
 type CreateLoginResponse struct {
-	Message  string `json:"message"`
 	Username string `json:"username"`
 	Email    string `json:"email"`
 }
