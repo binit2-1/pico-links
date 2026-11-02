@@ -158,3 +158,60 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, original_url, http.StatusFound)
 
 }
+
+func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	log := lh.logger.With("request_id", middleware.RequestID(ctx))
+	userId := r.PathValue("id")
+
+	if authedID, _ := middleware.UserID(ctx); authedID != userId {
+		log.Warn("links: user id does not match token", "path_user_id", userId)
+		httpx.Error(w, http.StatusForbidden, "Forbidden", httpx.CodeForbidden)
+		return
+	}
+
+	var res []CreateLinkResponseWithClickCounts
+	
+
+	rows, err := lh.db.QueryContext(
+		ctx,
+		`SELECT code, original_url, click_count
+		FROM links WHERE user_id=$1`,
+		userId,
+	)
+
+	if err != nil {
+		log.Error("links: database lookup failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	defer rows.Close()
+
+	for rows.Next() {
+		var item CreateLinkResponseWithClickCounts
+		var originalUrl string
+
+		err := rows.Scan(
+			&item.Code, &originalUrl, &item.ClickCount,
+		)
+		if err != nil {
+			log.Error("links: row scan failed", "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+			return
+		}
+
+		item.ShortURL = originalUrl + item.Code
+		res = append(res, item)
+	}
+
+	if err = rows.Err(); err != nil {
+		log.Error("links: rows iteration error", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	log.Info("links: fetched all links", "count", len(res))
+	httpx.Success(w, http.StatusOK, "Links fetched", res)
+
+}
