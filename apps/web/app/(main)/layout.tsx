@@ -1,5 +1,6 @@
 "use client"
 
+import DashboardShell from "@/components/dashboard-shell";
 import Loader from "@/components/ui/loader";
 import { authService } from "@/services/auth.service";
 import { useRouter } from "next/navigation";
@@ -7,31 +8,26 @@ import { useEffect, useState } from "react";
 
 export default function Layout({children}: {children: React.ReactNode}) {
     const router = useRouter()
-    const [ready, setReady] = useState<boolean>(false)
-
-    const checkUser = async() => {
-        try {
-            await authService.me()
-            setReady(true)
-        } catch (error) {
-            router.replace('login')
-        }
-    }
+    const [username, setUsername] = useState<string | null>(null)
 
     useEffect(() => {
-        checkUser()
-    })
+        const checkUser = async() => {
+            try {
+                const user = await authService.me()
+                setUsername(user.username)
+            } catch {
+                router.replace('/login')
+            }
+        }
 
-    if (!ready) return( 
+        checkUser()
+    }, [router])
+
+    if (username === null) return(
         <div className="flex w-screen h-screen justify-center items-center">
             <Loader/>
         </div>
     )
 
-    return(
-        <>
-            {children}
-        </>
-    )
-
+    return <DashboardShell username={username}>{children}</DashboardShell>
 }
