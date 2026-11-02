@@ -1,16 +1,36 @@
-const MAX_TRACKED_LINKS = 10
+"use client"
+import { STATS } from "@/lib/constants"
+import { authService } from "@/services/auth.service"
+import { statService } from "@/services/stats.service"
+import { useEffect, useState } from "react"
 
-// Clicks are for the link picked in the sidebar; tracked links is account-wide.
-// The API has no endpoint for a user's links yet, so the values are placeholders.
-const STATS = [
-  { label: "Clicks", value: "—", tone: "#C8B6FF" },
-  { label: "Tracked links", value: "—", suffix: `out of ${MAX_TRACKED_LINKS}`, tone: "#B9EBD8" },
-]
+export default function DashboardPage() {
+  const [clickCount, setValue] = useState<number | null>(null)
+  
+  const fetchClickCount = async() => {
+    try {
+      const {id} = await authService.me()
+      const {click_count} = await statService.stats(id)
+      setValue(click_count)
+    } catch (error) {
+      console.error("failed to fetch click count", error)
+    }
+  }
 
-const page = () => {
+  useEffect(() => {
+    fetchClickCount()
+  },[])
+
+  // Start from the placeholder cards, then fill in the click count once it has loaded.
+  const cards = STATS.map((card) =>
+    card.label === "Clicks" && clickCount !== null
+      ? { ...card, value: String(clickCount) }
+      : card
+  )
+
   return (
     <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-6 sm:p-6">
-      {STATS.map(({ label, value, suffix, tone }) => (
+      {cards.map(({ label, value, suffix, tone }) => (
         <section
           key={label}
           aria-label={label}
@@ -27,5 +47,3 @@ const page = () => {
     </div>
   )
 }
-
-export default page

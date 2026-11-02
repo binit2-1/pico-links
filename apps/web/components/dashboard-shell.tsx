@@ -90,7 +90,7 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
           drawerOpen
             ? "visible translate-x-0 transition-[translate,width]"
             : "invisible -translate-x-full transition-[translate,visibility,width]",
-          collapsed ? "md:w-[4.5rem]" : "md:w-64",
+          collapsed ? "md:w-18" : "md:w-64",
         )}
       >
         <div

@@ -29,6 +29,7 @@ func main() {
 
 	lh := handlers.NewLinksHandler(db, logger)
 	a := handlers.NewAuthHandler(db, logger)
+	s := handlers.NewStatsHandler(db, logger)
 
 	mux := http.NewServeMux()
 
@@ -44,6 +45,7 @@ func main() {
 
 	//protected routes
 	mux.HandleFunc("GET /api/v1/auth/me", middleware.Protect(a.GetMe))
+	mux.HandleFunc("GET /api/v1/stats/{id}", middleware.Protect(s.Stats))
 
 	//links
 	mux.HandleFunc("POST /api/v1/links/shorten", middleware.ResolveOwner(lh.ShortenLink))
