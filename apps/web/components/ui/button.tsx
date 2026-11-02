@@ -27,7 +27,7 @@ const Button = ({ tone = "#BBD0FF", size = "default", className, style, children
       />
       <span
         className={cn(
-          "relative flex items-center justify-center gap-2 bg-(--tone) text-neutral-900 transition-[translate] duration-75 group-active:translate-y-(--depth) group-disabled:translate-y-(--depth)",
+          "relative flex flex-1 items-center justify-center gap-2 bg-(--tone) text-neutral-900 transition-[translate] duration-75 group-active:translate-y-(--depth) group-disabled:translate-y-(--depth)",
           SIZES[size],
         )}
       >

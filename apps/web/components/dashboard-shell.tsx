@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -47,10 +47,26 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const menuButton = menuButtonRef.current;
+    drawerRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      menuButton?.focus();
+    };
+  }, [menuOpen]);
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#FAFAFA] text-neutral-900">
-      <header className="shrink-0">
+      <header className="shrink-0" inert={menuOpen}>
         <div className="flex h-16 items-center justify-between border-b border-neutral-900/15 px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2 outline-offset-4 focus-visible:outline-2 focus-visible:outline-neutral-900">
             <Logo className="h-8 w-auto" />
@@ -70,24 +86,52 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
           <Button
             size="icon"
             tone="#FFDCC2"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            ref={menuButtonRef}
+            aria-label="Open menu"
             aria-expanded={menuOpen}
             aria-controls="dashboard-mobile-nav"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => setMenuOpen(true)}
             className="md:hidden"
           >
-            {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+            <Menu className="size-5" />
           </Button>
         </div>
+      </header>
 
-        <nav
+      <div className={cn("fixed inset-0 z-50 md:hidden", !menuOpen && "pointer-events-none")} inert={!menuOpen}>
+        <div
+          aria-hidden
+          onClick={closeMenu}
+          className={cn(
+            "absolute inset-0 bg-neutral-900/40 transition-opacity duration-200 motion-reduce:transition-none",
+            menuOpen ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <aside
           id="dashboard-mobile-nav"
-          aria-label="Dashboard mobile"
-          hidden={!menuOpen}
-          className={cn("border-b border-neutral-900/15 bg-[#FAFAFA] p-4 md:hidden", !menuOpen && "hidden")}
+          ref={drawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dashboard menu"
+          tabIndex={-1}
+          className={cn(
+            "absolute inset-y-0 left-0 flex w-64 max-w-[85vw] flex-col border-r border-neutral-900/15 bg-[#FAFAFA] outline-none transition-transform duration-200 motion-reduce:transition-none",
+            menuOpen ? "translate-x-0" : "-translate-x-full",
+          )}
         >
-          <NavLinks pathname={pathname} onNavigate={closeMenu} className="flex flex-col gap-3" />
-          <p className="mt-4 flex items-center gap-3 text-sm">
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-neutral-900/15 px-3">
+            <span className="flex items-center gap-2">
+              <Logo className="h-8 w-auto" />
+              <span className="font-display text-xl tracking-wide">puny url</span>
+            </span>
+            <Button size="icon" tone="#FFDCC2" aria-label="Close menu" onClick={closeMenu}>
+              <X className="size-5" />
+            </Button>
+          </div>
+          <nav aria-label="Dashboard mobile" className="min-h-0 flex-1 overflow-y-auto p-3">
+            <NavLinks pathname={pathname} onNavigate={closeMenu} className="flex flex-col gap-3" />
+          </nav>
+          <p className="flex shrink-0 items-center gap-3 border-t border-neutral-900/15 p-3 text-sm">
             <span
               aria-hidden
               className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#BBD0FF] font-display uppercase"
@@ -96,10 +140,10 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
             </span>
             <span className="min-w-0 truncate">{username}</span>
           </p>
-        </nav>
-      </header>
+        </aside>
+      </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" inert={menuOpen}>
         <aside className="hidden w-64 shrink-0 border-r border-neutral-900/15 md:block">
           <nav aria-label="Dashboard" className="p-3">
             <NavLinks pathname={pathname} className="flex flex-col gap-3" />

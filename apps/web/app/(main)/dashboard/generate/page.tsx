@@ -1,11 +1,5 @@
-import UrlInput from "@/components/url-input"
+import LinkWorkspace from "@/components/link-workspace"
 
-const page = () => {
-  return (
-    <div className="flex justify-center px-4 py-12 sm:px-6 sm:py-20">
-      <UrlInput />
-    </div>
-  )
-}
+const page = () => <LinkWorkspace />
 
 export default page

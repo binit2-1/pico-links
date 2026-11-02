@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDownRight, Check, Copy, LoaderCircle, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowDownRight, ArrowRight, Check, Copy, LoaderCircle, X } from "lucide-react";
 import type { ShortenedLink } from "@/types/links";
 import { linksService } from "@/services/links.service";
 import { isValidUrl } from "@/lib/url-validation";
@@ -121,7 +122,7 @@ const UrlInput = () => {
       </p>
 
       {links.length > 0 && (
-        <div className="absolute top-full mt-3 w-full">
+        <div className="absolute top-full mt-3 w-full pb-6">
           <div className="w-full flex flex-row justify-between">
             <p className="mb-2 text-xs tracking-widest text-neutral-600 uppercase">
               Recent
@@ -160,6 +161,13 @@ const UrlInput = () => {
               </li>
             ))}
           </ul>
+          <Link
+            href="/dashboard/generate"
+            className="mt-3 inline-flex items-center gap-1 text-xs tracking-widest text-neutral-600 uppercase outline-offset-2 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-neutral-900"
+          >
+            See more
+            <ArrowRight aria-hidden className="size-4" />
+          </Link>
         </div>
       )}
     </div>

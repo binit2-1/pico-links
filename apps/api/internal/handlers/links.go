@@ -170,13 +170,14 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res []CreateLinkResponseWithClickCounts
-	
+	appURL := config.MustLoad().AppUrl
+	res := []CreateLinkResponseWithClickCounts{}
 
 	rows, err := lh.db.QueryContext(
 		ctx,
-		`SELECT code, original_url, click_count
-		FROM links WHERE user_id=$1`,
+		`SELECT code, original_url, click_count, created_at
+		FROM links WHERE user_id=$1
+		ORDER BY created_at DESC`,
 		userId,
 	)
 
@@ -190,10 +191,9 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 
 	for rows.Next() {
 		var item CreateLinkResponseWithClickCounts
-		var originalUrl string
 
 		err := rows.Scan(
-			&item.Code, &originalUrl, &item.ClickCount,
+			&item.Code, &item.OriginalURL, &item.ClickCount, &item.CreatedAt,
 		)
 		if err != nil {
 			log.Error("links: row scan failed", "err", err)
@@ -201,7 +201,7 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		item.ShortURL = originalUrl + item.Code
+		item.ShortURL = appURL + item.Code
 		res = append(res, item)
 	}
 
@@ -214,4 +214,44 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 	log.Info("links: fetched all links", "count", len(res))
 	httpx.Success(w, http.StatusOK, "Links fetched", res)
 
+}
+
+
+func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	log := lh.logger.With("request_id", middleware.RequestID(ctx))
+	userId := r.PathValue("id")
+
+	if authedID, _ := middleware.UserID(ctx); authedID != userId {
+		log.Warn("links: user id does not match token", "path_user_id", userId)
+		httpx.Error(w, http.StatusForbidden, "Forbidden", httpx.CodeForbidden)
+		return
+	}
+
+	var req DeleteLinksRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		log.Warn("delete links: malformed request body", "err", err)
+		httpx.Error(w, http.StatusBadRequest, "Invalid request body", httpx.CodeMalformedJSON)
+		return
+	}
+
+	if len(req.Codes) == 0 {
+		httpx.ValidationError(w, http.StatusBadRequest, "No links selected", httpx.CodeValidationFailed, "codes")
+		return
+	}
+
+	result, err := lh.db.ExecContext(
+		ctx,
+		`DELETE FROM links WHERE user_id=$1 AND code = ANY($2)`,
+		userId, req.Codes,
+	)
+	if err != nil {
+		log.Error("links: delete failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	deleted, _ := result.RowsAffected()
+	log.Info("links: deleted links", "count", deleted)
+	httpx.Success(w, http.StatusOK, "Links deleted", DeleteLinksResponse{Deleted: deleted})
 }
