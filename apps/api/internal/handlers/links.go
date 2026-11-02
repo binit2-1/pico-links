@@ -9,9 +9,16 @@ import (
 	"time"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
+	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
+)
+
+const (
+	codeLength         = 6
+	maxCodeAttempts    = 5 // retries when a random code collides with an existing one
+	linksPrimaryKeyIdx = "links_pkey"
 )
 
 type Links struct {
@@ -40,6 +47,21 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	app_url := config.MustLoad().AppUrl
 
+	// exactly one owner is set; the other stays NULL (satisfies links_owner_check)
+	var userID, anonID any
+	if id, ok := middleware.UserID(ctx); ok {
+		userID = id
+		log = log.With("user_id", id)
+	} else if id := middleware.AnonymousID(ctx); id != "" {
+		anonID = id
+		log = log.With("anonymous_id", id)
+	} else {
+		// ResolveOwner always sets one of them, so reaching this means the route is not wrapped
+		log.Error("shorten: no owner in context, route is missing the OWNER middleware")
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
 	var req CreateLinkRequest
 
 	err := json.NewDecoder(r.Body).Decode(&req)
@@ -51,37 +73,56 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	if !services.ValidateUrl(req.OriginalUrl) {
 		log.Warn("shorten: invalid url", "url", req.OriginalUrl)
-		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Enter Valid URL", httpx.CodeValidationFailed, "URL Field missing")
+		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Enter Valid URL", httpx.CodeValidationFailed, "original_url")
 		return
 	}
 
-	code, err := services.Shortener(6)
-	if err != nil {
-		log.Error("shorten: code generation failed", "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "failed to generate code", httpx.CodeInternalError)
-		return
-	}
+	// a random 6 char code can collide with an existing one, so retry a few times
+	for attempt := 1; attempt <= maxCodeAttempts; attempt++ {
+		code, err := services.Shortener(codeLength)
+		if err != nil {
+			log.Error("shorten: code generation failed", "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "failed to generate code", httpx.CodeInternalError)
+			return
+		}
 
-	_, err = lh.db.ExecContext(
-		ctx,
-		`INSERT INTO Links (code, original_url) VALUES ($1, $2)`,
-		code,
-		req.OriginalUrl,
-	)
+		_, err = lh.db.ExecContext(
+			ctx,
+			`INSERT INTO links (code, original_url, user_id, anonymous_id) VALUES ($1, $2, $3, $4)`,
+			code,
+			req.OriginalUrl,
+			userID,
+			anonID,
+		)
 
-	if err != nil {
+		if err == nil {
+			log.Info("shorten: link created", "code", code, "attempt", attempt)
+			httpx.Success(w, http.StatusCreated, "Link created successfully", CreateLinkResponse{
+				Code:     code,
+				ShortURL: app_url + code,
+			})
+			return
+		}
+
+		if constraint, ok := db.UniqueViolation(err); ok && constraint == linksPrimaryKeyIdx {
+			log.Warn("shorten: code collision, retrying", "code", code, "attempt", attempt)
+			continue
+		}
+
+		// token is valid but the user no longer exists (e.g. deleted or DB reset)
+		if constraint, ok := db.ForeignKeyViolation(err); ok {
+			log.Warn("shorten: owner does not exist", "constraint", constraint, "err", err)
+			httpx.Error(w, http.StatusUnauthorized, "Session is no longer valid, please log in again", httpx.CodeInvalidToken)
+			return
+		}
+
 		log.Error("shorten: insert link failed", "code", code, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "failed to create link", httpx.CodeInternalError)
 		return
 	}
 
-	log.Info("shorten: link created", "code", code)
-
-	httpx.Success(w, http.StatusCreated, "Link created successfully", CreateLinkResponse{
-		Code:     code,
-		ShortURL: app_url + code,
-	})
-
+	log.Error("shorten: exhausted code attempts", "attempts", maxCodeAttempts)
+	httpx.Error(w, http.StatusInternalServerError, "failed to generate a unique code", httpx.CodeInternalError)
 }
 
 func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
@@ -91,11 +132,13 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 
 	var original_url string
 
+	// look the link up and count the click in one atomic statement
 	err := lh.db.QueryRowContext(
 		ctx,
-		`SELECT original_url 
-		FROM links
-		WHERE code=$1`,
+		`UPDATE links
+		SET click_count = click_count + 1
+		WHERE code = $1
+		RETURNING original_url`,
 		code,
 	).Scan(&original_url)
 
@@ -111,23 +154,7 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = lh.db.ExecContext(
-		ctx,
-		`UPDATE links SET click_count = click_count + 1 WHERE code = $1`,
-		code,
-	)
-
-	if err != nil {
-		log.Error("redirect: click count update failed", "code", code, "err", err)
-		httpx.Error(
-			w,
-			http.StatusInternalServerError,
-			"Failed to update click count",
-			httpx.CodeInternalError,
-		)
-		return
-	}
-
+	log.Debug("redirect: redirecting", "code", code)
 	http.Redirect(w, r, original_url, http.StatusFound)
 
 }

@@ -46,7 +46,7 @@ func main() {
 	mux.HandleFunc("GET /api/v1/auth/me", middleware.Protect(a.GetMe))
 
 	//links
-	mux.HandleFunc("POST /api/v1/links/shorten", lh.ShortenLink)
+	mux.HandleFunc("POST /api/v1/links/shorten", middleware.ResolveOwner(lh.ShortenLink))
 	mux.HandleFunc("GET /{code}", lh.RedirectLink)
 
 	srv := http.Server{

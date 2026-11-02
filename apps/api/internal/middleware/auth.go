@@ -22,7 +22,7 @@ func AUTH(next http.Handler) http.Handler {
 		claims, err := services.ValidateAccessToken(cookie.Value)
 		if err != nil {
 			slog.Warn("auth: access token rejected", "request_id", RequestID(r.Context()), "path", r.URL.Path, "err", err)
-			httpx.Error(w, http.StatusUnauthorized, "Invalid or expired token", httpx.CodeUnauthenticated)
+			httpx.Error(w, http.StatusUnauthorized, "Invalid or expired token", httpx.CodeInvalidToken)
 			return
 		}
 

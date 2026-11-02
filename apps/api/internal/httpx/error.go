@@ -13,7 +13,9 @@ const (
 	CodeInternalError    Code = "internal_error"
 	CodeMalformedJSON    Code = "malformed_json"
 	CodeValidationFailed Code = "validation_failed"
-	CodeUnauthenticated  Code = "unauthenticated"
+	CodeUnauthenticated  Code = "unauthenticated"     // no credentials supplied
+	CodeInvalidToken     Code = "invalid_token"       // token present but invalid, expired or revoked
+	CodeInvalidCreds     Code = "invalid_credentials" // wrong email/password
 	CodeForbidden        Code = "forbidden"
 	CodeConflict         Code = "conflict"
 	CodeRateLimited      Code = "rate_limited"

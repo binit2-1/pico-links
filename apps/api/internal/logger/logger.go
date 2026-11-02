@@ -3,20 +3,25 @@ package logger
 import (
 	"log/slog"
 	"os"
+	"time"
+
+	"github.com/lmittmann/tint"
 )
 
 func New(env string) *slog.Logger {
 	var h slog.Handler
 
 	if env == "production" {
-		h = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		h = tint.NewTextHandler(os.Stdout, &tint.Options{
 			AddSource: true,
-			Level: slog.LevelInfo,
+			TimeFormat: time.Kitchen,
+			Level:     slog.LevelInfo,
 		})
 	} else {
-		h = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		h = tint.NewTextHandler(os.Stdout, &tint.Options{
 			AddSource: true,
-			Level: slog.LevelDebug,
+			TimeFormat: time.Kitchen,
+			Level:     slog.LevelDebug,
 		})
 	}
 

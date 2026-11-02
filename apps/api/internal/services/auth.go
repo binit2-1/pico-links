@@ -46,3 +46,27 @@ func SetAuthCookie(w http.ResponseWriter, accessToken, refreshToken string, acce
 		MaxAge:   refreshMaxAge,
 	})
 }
+
+func SetGuestCookie(w http.ResponseWriter, guestToken string, guestTokenMaxAge int) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "guest_token",
+		Value:    guestToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   config.MustLoad().Env == "production",
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   guestTokenMaxAge,
+	})
+}
+
+func ClearGuestCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "guest_token",
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   config.MustLoad().Env == "production",
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+}

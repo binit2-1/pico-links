@@ -7,10 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+	
 
+	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
+	"github.com/google/uuid"
 )
 
 type User struct {
@@ -65,6 +68,15 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	)
 
 	if err != nil {
+		if constraint, ok := db.UniqueViolation(err); ok {
+			field, message := "email", "Email is already registered"
+			if constraint == "users_username_unique" {
+				field, message = "username", "Username is already taken"
+			}
+			log.Warn("register: duplicate user", "constraint", constraint, "username", req.Username)
+			httpx.ValidationError(w, http.StatusConflict, message, httpx.CodeConflict, field)
+			return
+		}
 		log.Error("register: insert user failed", "username", req.Username, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Failed to create User", httpx.CodeInternalError)
 		return
@@ -114,13 +126,22 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		&user.Password,
 	)
 
+	if errors.Is(err, sql.ErrNoRows) {
+		log.Warn("login: unknown user")
+		httpx.Error(w, http.StatusUnauthorized, "Invalid Email or Password", httpx.CodeInvalidCreds)
+		return
+	}
+
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			log.Warn("login: unknown user")
-		} else {
-			log.Error("login: user lookup failed", "err", err)
-		}
-		httpx.Error(w, http.StatusUnauthorized, "Invalid Email or Password", httpx.CodeUnauthenticated)
+		log.Error("login: user lookup failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	// same response as an unknown user so the API doesn't reveal which emails exist
+	if !services.VerifyPassword(user.Password, req.Password) {
+		log.Warn("login: wrong password", "user_id", user.ID)
+		httpx.Error(w, http.StatusUnauthorized, "Invalid Email or Password", httpx.CodeInvalidCreds)
 		return
 	}
 
@@ -162,6 +183,23 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	log.Info("login: success", "user_id", user.ID)
 
 	services.SetAuthCookie(w, accessToken, refreshToken, 15*60, 30*24*60*60)
+
+	//claim links made as guest
+	if c, err := r.Cookie("guest_token"); err == nil && uuid.Validate(c.Value) == nil {
+		res, err := a.db.ExecContext(
+			ctx,
+			`UPDATE links SET user_id=$1, anonymous_id=NULL
+			WHERE anonymous_id=$2`,
+			user.ID, c.Value,
+		)
+		if err != nil {
+			log.Error("login: claim guest links failed", "user_id", user.ID, "err", err)
+		} else {
+			n, _ := res.RowsAffected()
+			log.Info("login: guest links claimed", "user_id", user.ID, "count", n)
+			services.ClearGuestCookie(w) // only clear after a successful claim
+		}
+	}
 
 	httpx.Success(w, http.StatusOK, "Login successful", CreateLoginResponse{
 		Email:    user.Email,
@@ -211,10 +249,11 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			log.Warn("refresh: invalid, revoked or expired refresh token")
-		} else {
-			log.Error("refresh: session lookup failed", "err", err)
+			httpx.Error(w, http.StatusUnauthorized, "Invalid refresh token", httpx.CodeInvalidToken)
+			return
 		}
-		httpx.Error(w, http.StatusUnauthorized, "Invalid refresh token", httpx.CodeUnauthenticated)
+		log.Error("refresh: session lookup failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
@@ -234,11 +273,12 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 
 	newHash := services.HashRefreshToken(newRefreshToken)
 
-	_, err = a.db.ExecContext(
+	// rotate inside the same transaction that holds the row lock
+	_, err = tx.ExecContext(
 		ctx,
-		`UPDATE users 
+		`UPDATE sessions
 		SET refresh_token_hash=$1,
-		expires_at=$2 WHERE 
+		expires_at=$2
 		WHERE refresh_token_hash = $3`,
 		newHash,
 		time.Now().Add(30*24*time.Hour),
