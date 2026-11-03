@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -40,21 +41,29 @@ func NewLinksHandler(links *repository.LinkRepo, logger *slog.Logger) *LinksHand
 	}
 }
 
+// ownerFromContext builds the Owner set by the OWNER middleware: exactly one
+// field is set, the other stays NULL (satisfies links_owner_check).
+func ownerFromContext(ctx context.Context) (repository.Owner, bool) {
+	var owner repository.Owner
+	if id, ok := middleware.UserID(ctx); ok {
+		owner.UserId = &id
+		return owner, true
+	}
+	if id := middleware.AnonymousID(ctx); id != "" {
+		owner.AnonymousId = &id
+		return owner, true
+	}
+	return owner, false
+}
+
 func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	app_url := config.MustLoad().AppUrl
 
-	// exactly one owner is set; the other stays NULL (satisfies links_owner_check)
-	var owner repository.Owner
-	if id, ok := middleware.UserID(ctx); ok {
-		owner.UserId = &id
-		log = log.With("user_id", id)
-	} else if id := middleware.AnonymousID(ctx); id != "" {
-		owner.AnonymousId = &id
-		log = log.With("anonymous_id", id)
-	} else {
+	owner, ok := ownerFromContext(ctx)
+	if !ok {
 		// ResolveOwner always sets one of them, so reaching this means the route is not wrapped
 		log.Error("shorten: no owner in context, route is missing the OWNER middleware")
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
@@ -145,10 +154,10 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
-	userId, ok := middleware.UserID(ctx)
+	owner, ok := ownerFromContext(ctx)
 	if !ok {
-		log.Error("user_id: user id fetch failed")
-		httpx.Error(w, http.StatusUnauthorized, "Unauthorized", httpx.CodeUnauthenticated)
+		log.Error("links: no owner in context, route is missing the OWNER middleware")
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
@@ -176,14 +185,14 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	appURL := config.MustLoad().AppUrl
-	links, err := lh.links.ListByUser(ctx, userId, page, limit)
+	links, err := lh.links.ListByOwner(ctx, owner, page, limit)
 	if err != nil {
 		log.Error("links: database lookup failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
-	total, err := lh.links.CountByUser(ctx, userId)
+	total, err := lh.links.CountByOwner(ctx, owner)
 	if err != nil {
 		log.Error("links: count failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
@@ -217,11 +226,10 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
-	userId := r.PathValue("id")
-
-	if authedID, _ := middleware.UserID(ctx); authedID != userId {
-		log.Warn("links: user id does not match token", "path_user_id", userId)
-		httpx.Error(w, http.StatusForbidden, "Forbidden", httpx.CodeForbidden)
+	owner, ok := ownerFromContext(ctx)
+	if !ok {
+		log.Error("links: no owner in context, route is missing the OWNER middleware")
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
@@ -237,7 +245,7 @@ func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deleted, err := lh.links.DeleteByUser(ctx, userId, req.Codes)
+	deleted, err := lh.links.DeleteByOwner(ctx, owner, req.Codes)
 	if err != nil {
 		log.Error("links: delete failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)

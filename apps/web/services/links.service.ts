@@ -10,8 +10,8 @@ export const linksService = {
   },
   getAllLinks: (page: number, limit: number) =>
     apiRequest<ListLinksResponse>(`/api/v1/links?page=${page}&limit=${limit}`, { method: "GET" }),
-  deleteLinks: (userId: string, codes: string[]) =>
-    apiRequest<{ deleted: number }>(`/api/v1/links/${userId}`, {
+  deleteLinks: (codes: string[]) =>
+    apiRequest<{ deleted: number }>("/api/v1/links", {
       method: "DELETE",
       body: JSON.stringify({ codes }),
     }),

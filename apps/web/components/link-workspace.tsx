@@ -6,7 +6,6 @@ import { Check, ChevronLeft, ChevronRight, Copy, CornerDownRight, Link2, LoaderC
 import Button from "@/components/ui/button";
 import { isValidUrl } from "@/lib/url-validation";
 import { cn } from "@/lib/utils";
-import { authService } from "@/services/auth.service";
 import { linksService } from "@/services/links.service";
 import type { LinkResponse as Link, Pagination } from "@/types/links";
 
@@ -36,7 +35,6 @@ const CopyButton = ({ copied, label, onCopy, children }: { copied: boolean; labe
 );
 
 const LinkWorkspace = () => {
-  const [userId, setUserId] = useState<string | null>(null);
   const [links, setLinks] = useState<Link[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -58,8 +56,6 @@ const LinkWorkspace = () => {
     setLoading(true);
     setLoadError("");
     try {
-      const user = await authService.me();
-      setUserId(user.id);
       const res = await linksService.getAllLinks(targetPage, PAGE_SIZE);
       setLinks(res.links);
       setPagination(res.pagination);
@@ -137,11 +133,11 @@ const LinkWorkspace = () => {
   };
 
   const deleteCodes = async (codes: string[]) => {
-    if (!userId || codes.length === 0) return;
+    if (codes.length === 0) return;
     setDeleting(true);
     setDeleteError("");
     try {
-      await linksService.deleteLinks(userId, codes);
+      await linksService.deleteLinks(codes);
       const removed = new Set(codes);
       setSelected((prev) => new Set([...prev].filter((c) => !removed.has(c))));
       setLatest((prev) => (prev && removed.has(prev.code) ? null : prev));

@@ -21,6 +21,17 @@ type Owner struct {
 	AnonymousId *string
 }
 
+// filter returns the column and value that identify this owner in the links table.
+func (o Owner) filter() (column, value string) {
+	if o.UserId != nil {
+		return "user_id", *o.UserId
+	}
+	if o.AnonymousId != nil {
+		return "anonymous_id", *o.AnonymousId
+	}
+	return "", ""
+}
+
 type Link struct {
 	Code        string
 	OriginalURL string
@@ -57,15 +68,20 @@ func (r *LinkRepo) ResolveAndCount(ctx context.Context, code string) (string, er
 	return url, err
 }
 
-func (r *LinkRepo) ListByUser(ctx context.Context, userID string, page, limit int) ([]*Link, error) {
+// ListByOwner returns one page of the owner's links, newest first.
+func (r *LinkRepo) ListByOwner(ctx context.Context, o Owner, page, limit int) ([]*Link, error) {
+	col, id := o.filter()
+	if col == "" {
+		return nil, ErrNotFound
+	}
 
 	offset := (page - 1) * limit
 
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT code, original_url, click_count, created_at
-		 FROM links WHERE user_id = $1 ORDER BY created_at DESC
+		 FROM links WHERE `+col+` = $1 ORDER BY created_at DESC
 		 LIMIT $2 OFFSET $3`,
-		userID,
+		id,
 		limit,
 		offset,
 	)
@@ -90,21 +106,29 @@ func (r *LinkRepo) ListByUser(ctx context.Context, userID string, page, limit in
 	return links, nil
 }
 
-// CountByUser returns how many links the user owns.
-func (r *LinkRepo) CountByUser(ctx context.Context, userID string) (int64, error) {
+// CountByOwner returns how many links the owner has.
+func (r *LinkRepo) CountByOwner(ctx context.Context, o Owner) (int64, error) {
+	col, id := o.filter()
+	if col == "" {
+		return 0, ErrNotFound
+	}
 	var total int64
 	err := r.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM links WHERE user_id = $1`,
-		userID,
+		`SELECT COUNT(*) FROM links WHERE `+col+` = $1`,
+		id,
 	).Scan(&total)
 	return total, err
 }
 
-// DeleteByUser deletes the given codes, but only if they belong to the user.
-func (r *LinkRepo) DeleteByUser(ctx context.Context, userID string, codes []string) (int64, error) {
+// DeleteByOwner deletes the given codes, but only if they belong to the owner.
+func (r *LinkRepo) DeleteByOwner(ctx context.Context, o Owner, codes []string) (int64, error) {
+	col, id := o.filter()
+	if col == "" {
+		return 0, ErrNotFound
+	}
 	res, err := r.db.ExecContext(ctx,
-		`DELETE FROM links WHERE user_id = $1 AND code = ANY($2)`,
-		userID, codes,
+		`DELETE FROM links WHERE `+col+` = $1 AND code = ANY($2)`,
+		id, codes,
 	)
 	if err != nil {
 		return 0, err
