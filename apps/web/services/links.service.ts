@@ -8,8 +8,8 @@ export const linksService = {
       body: JSON.stringify(input),
     });
   },
-  getAllLinks: (userId: string) =>
-    apiRequest<GetLinksResponse[]>(`/api/v1/links/${userId}`, { method: "GET" }),
+  getAllLinks: () =>
+    apiRequest<GetLinksResponse[]>("/api/v1/links", { method: "GET" }),
   deleteLinks: (userId: string, codes: string[]) =>
     apiRequest<{ deleted: number }>(`/api/v1/links/${userId}`, {
       method: "DELETE",

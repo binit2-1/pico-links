@@ -51,7 +51,7 @@ func main() {
 	//protected routes
 	mux.HandleFunc("GET /api/v1/auth/me", middleware.Protect(a.GetMe))
 	mux.HandleFunc("GET /api/v1/stats/{id}", middleware.Protect(s.Stats))
-	mux.HandleFunc("GET /api/v1/links/{id}", middleware.Protect(lh.GetAllLinks))
+	mux.HandleFunc("GET /api/v1/links", middleware.Protect(lh.GetAllLinks))
 	mux.HandleFunc("DELETE /api/v1/links/{id}", middleware.Protect(lh.DeleteLinks))
 
 	//links

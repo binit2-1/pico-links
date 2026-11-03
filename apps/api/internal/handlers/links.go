@@ -144,13 +144,7 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
-	userId := r.PathValue("id")
-
-	if authedID, _ := middleware.UserID(ctx); authedID != userId {
-		log.Warn("links: user id does not match token", "path_user_id", userId)
-		httpx.Error(w, http.StatusForbidden, "Forbidden", httpx.CodeForbidden)
-		return
-	}
+	userId, _ := middleware.UserID(ctx)
 
 	appURL := config.MustLoad().AppUrl
 	links, err := lh.links.ListByUser(ctx, userId)

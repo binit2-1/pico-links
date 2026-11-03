@@ -59,7 +59,7 @@ const LinkWorkspace = () => {
     try {
       const user = await authService.me();
       setUserId(user.id);
-      setLinks(await linksService.getAllLinks(user.id));
+      setLinks(await linksService.getAllLinks());
     } catch (err) {
       setLoadError(errorMessage(err, "Failed to load your links"));
     } finally {
