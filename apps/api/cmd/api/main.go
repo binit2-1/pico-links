@@ -29,10 +29,12 @@ func main() {
 	logger.Info("database connected")
 
 	linkRepo := repository.NewLinkRepo(db)
+	userRepo := repository.NewUserRepo(db)
+	sessionRepo := repository.NewSessionRepo(db)
 
 	lh := handlers.NewLinksHandler(linkRepo, logger)
-	a := handlers.NewAuthHandler(db, logger)
-	s := handlers.NewStatsHandler(db, logger)
+	a := handlers.NewAuthHandler(userRepo, sessionRepo, linkRepo, logger)
+	s := handlers.NewStatsHandler(linkRepo, logger)
 
 	mux := http.NewServeMux()
 

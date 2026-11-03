@@ -1,37 +1,32 @@
 package handlers
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"time"
-	
 
-	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
+	"github.com/binit2-1/punyurl/apps/api/internal/repository"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
 	"github.com/google/uuid"
 )
 
-type User struct {
-	ID       string
-	Username string
-	Email    string
-	Password string
-}
-
 type AuthHandler struct {
-	db     *sql.DB
-	logger *slog.Logger
+	users    *repository.UserRepo
+	sessions *repository.SessionRepo
+	links    *repository.LinkRepo
+	logger   *slog.Logger
 }
 
-func NewAuthHandler(db *sql.DB, logger *slog.Logger) *AuthHandler {
+func NewAuthHandler(users *repository.UserRepo, sessions *repository.SessionRepo, links *repository.LinkRepo, logger *slog.Logger) *AuthHandler {
 	return &AuthHandler{
-		db:     db,
-		logger: logger,
+		users:    users,
+		sessions: sessions,
+		links:    links,
+		logger:   logger,
 	}
 }
 
@@ -61,22 +56,21 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = a.db.ExecContext(
-		ctx,
-		`INSERT INTO Users (username, email, password) VALUES ($1, $2, $3)`,
-		req.Username, req.Email, hashed_password,
-	)
+	err = a.users.Create(ctx, req.Username, req.Email, hashed_password)
+
+	if errors.Is(err, repository.ErrEmailTaken) {
+		log.Warn("register: duplicate email", "username", req.Username)
+		httpx.ValidationError(w, http.StatusConflict, "Email is already registered", httpx.CodeConflict, "email")
+		return
+	}
+
+	if errors.Is(err, repository.ErrUsernameTaken) {
+		log.Warn("register: duplicate username", "username", req.Username)
+		httpx.ValidationError(w, http.StatusConflict, "Username is already taken", httpx.CodeConflict, "username")
+		return
+	}
 
 	if err != nil {
-		if constraint, ok := db.UniqueViolation(err); ok {
-			field, message := "email", "Email is already registered"
-			if constraint == "users_username_unique" {
-				field, message = "username", "Username is already taken"
-			}
-			log.Warn("register: duplicate user", "constraint", constraint, "username", req.Username)
-			httpx.ValidationError(w, http.StatusConflict, message, httpx.CodeConflict, field)
-			return
-		}
 		log.Error("register: insert user failed", "username", req.Username, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Failed to create User", httpx.CodeInternalError)
 		return
@@ -109,24 +103,9 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	//fetch user
-	var user User
+	user, err := a.users.GetByEmail(ctx, req.Email)
 
-	err = a.db.QueryRowContext(
-		ctx,
-		`SELECT id, username, email, password
-		FROM users 
-		WHERE LOWER(email) = LOWER($1)
-		`,
-		req.Email,
-	).Scan(
-		&user.ID,
-		&user.Username,
-		&user.Email,
-		&user.Password,
-	)
-
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, repository.ErrNotFound) {
 		log.Warn("login: unknown user")
 		httpx.Error(w, http.StatusUnauthorized, "Invalid Email or Password", httpx.CodeInvalidCreds)
 		return
@@ -162,18 +141,7 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	refreshHash := services.HashRefreshToken(refreshToken)
 	expiresAt := time.Now().Add(30 * 24 * time.Hour)
 
-	_, err = a.db.ExecContext(
-		ctx,
-		`INSERT INTO sessions (
-			user_id,
-			refresh_token_hash,
-			expires_at
-		) VALUES ($1, $2, $3)
-		`,
-		user.ID,
-		refreshHash,
-		expiresAt,
-	)
+	err = a.sessions.Create(ctx, user.ID, refreshHash, expiresAt)
 	if err != nil {
 		log.Error("login: session insert failed", "user_id", user.ID, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
@@ -186,16 +154,10 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 
 	//claim links made as guest
 	if c, err := r.Cookie("guest_token"); err == nil && uuid.Validate(c.Value) == nil {
-		res, err := a.db.ExecContext(
-			ctx,
-			`UPDATE links SET user_id=$1, anonymous_id=NULL
-			WHERE anonymous_id=$2`,
-			user.ID, c.Value,
-		)
+		n, err := a.links.ClaimGuestLinks(ctx, user.ID, c.Value)
 		if err != nil {
 			log.Error("login: claim guest links failed", "user_id", user.ID, "err", err)
 		} else {
-			n, _ := res.RowsAffected()
 			log.Info("login: guest links claimed", "user_id", user.ID, "count", n)
 			services.ClearGuestCookie(w) // only clear after a successful claim
 		}
@@ -221,39 +183,27 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 
 	oldHash := services.HashRefreshToken(cookie.Value)
 
-	//begin transaction
-	tx, err := a.db.BeginTx(ctx, nil)
+	newRefreshToken, err := services.GenerateRefreshToken()
 	if err != nil {
-		log.Error("refresh: begin tx failed", "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		log.Error("refresh: refresh token generation failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Token generation failed", httpx.CodeInternalError)
 		return
 	}
 
-	defer tx.Rollback()
+	newHash := services.HashRefreshToken(newRefreshToken)
 
-	var userId string
+	// swap the old token for the new one; fails if the old one is invalid, revoked or expired
+	userId, err := a.sessions.Rotate(ctx, oldHash, newHash, time.Now().Add(30*24*time.Hour))
 
-	err = tx.QueryRowContext(
-		ctx,
-		`SELECT user_id
-		FROM sessions
-		WHERE refresh_token_hash=$1
-		AND revoked_at IS NULL
-		AND expires_at > NOW()
-		FOR UPDATE`,
-		oldHash,
-	).Scan(
-		&userId,
-	)
+	if errors.Is(err, repository.ErrNotFound) {
+		log.Warn("refresh: invalid, revoked or expired refresh token")
+		httpx.Error(w, http.StatusUnauthorized, "Invalid refresh token", httpx.CodeInvalidToken)
+		return
+	}
 
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			log.Warn("refresh: invalid, revoked or expired refresh token")
-			httpx.Error(w, http.StatusUnauthorized, "Invalid refresh token", httpx.CodeInvalidToken)
-			return
-		}
-		log.Error("refresh: session lookup failed", "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		log.Error("refresh: session rotate failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Failed to refresh session", httpx.CodeInternalError)
 		return
 	}
 
@@ -261,39 +211,6 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Error("refresh: access token generation failed", "user_id", userId, "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Token generation failed", httpx.CodeInternalError)
-		return
-	}
-
-	newRefreshToken, err := services.GenerateRefreshToken()
-	if err != nil {
-		log.Error("refresh: refresh token generation failed", "user_id", userId, "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "Token generation failed", httpx.CodeInternalError)
-		return
-	}
-
-	newHash := services.HashRefreshToken(newRefreshToken)
-
-	// rotate inside the same transaction that holds the row lock
-	_, err = tx.ExecContext(
-		ctx,
-		`UPDATE sessions
-		SET refresh_token_hash=$1,
-		expires_at=$2
-		WHERE refresh_token_hash = $3`,
-		newHash,
-		time.Now().Add(30*24*time.Hour),
-		oldHash,
-	)
-
-	if err != nil {
-		log.Error("refresh: session update failed", "user_id", userId, "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "Failed to refresh session", httpx.CodeInternalError)
-		return
-	}
-
-	if err := tx.Commit(); err != nil {
-		log.Error("refresh: commit failed", "user_id", userId, "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "Failed to refresh session", httpx.CodeInternalError)
 		return
 	}
 
@@ -315,20 +232,9 @@ func (a AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res GetMeResponse
-	err := a.db.QueryRowContext(
-		ctx,
-		`SELECT id, username, email
-		FROM users
-		WHERE id=$1`,
-		userId,
-	).Scan(
-		&res.ID,
-		&res.Username,
-		&res.Email,
-	)
+	user, err := a.users.GetByID(ctx, userId)
 
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, repository.ErrNotFound) {
 		log.Warn("me: user not found", "user_id", userId)
 		httpx.Error(w, http.StatusNotFound, "User Not found", httpx.CodeNotFound)
 		return
@@ -339,6 +245,8 @@ func (a AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
+
+	res := GetMeResponse{ID: user.ID, Username: user.Username, Email: user.Email}
 
 	httpx.Success(w, http.StatusOK, "User fetched successfully", res)
 
