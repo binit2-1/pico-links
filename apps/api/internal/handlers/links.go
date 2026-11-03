@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -9,16 +8,15 @@ import (
 	"time"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
-	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
+	"github.com/binit2-1/punyurl/apps/api/internal/repository"
 	"github.com/binit2-1/punyurl/apps/api/internal/services"
 )
 
 const (
-	codeLength         = 6
-	maxCodeAttempts    = 5 // retries when a random code collides with an existing one
-	linksPrimaryKeyIdx = "links_pkey"
+	codeLength      = 6
+	maxCodeAttempts = 5 // retries when a random code collides with an existing one
 )
 
 type Links struct {
@@ -30,13 +28,13 @@ type Links struct {
 }
 
 type LinksHandler struct {
-	db     *sql.DB
+	links  *repository.LinkRepo
 	logger *slog.Logger
 }
 
-func NewLinksHandler(db *sql.DB, logger *slog.Logger) *LinksHandler {
+func NewLinksHandler(links *repository.LinkRepo, logger *slog.Logger) *LinksHandler {
 	return &LinksHandler{
-		db:     db,
+		links:  links,
 		logger: logger,
 	}
 }
@@ -48,12 +46,12 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 	app_url := config.MustLoad().AppUrl
 
 	// exactly one owner is set; the other stays NULL (satisfies links_owner_check)
-	var userID, anonID any
+	var owner repository.Owner
 	if id, ok := middleware.UserID(ctx); ok {
-		userID = id
+		owner.UserId = &id
 		log = log.With("user_id", id)
 	} else if id := middleware.AnonymousID(ctx); id != "" {
-		anonID = id
+		owner.AnonymousId = &id
 		log = log.With("anonymous_id", id)
 	} else {
 		// ResolveOwner always sets one of them, so reaching this means the route is not wrapped
@@ -86,14 +84,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		_, err = lh.db.ExecContext(
-			ctx,
-			`INSERT INTO links (code, original_url, user_id, anonymous_id) VALUES ($1, $2, $3, $4)`,
-			code,
-			req.OriginalUrl,
-			userID,
-			anonID,
-		)
+		err = lh.links.Create(ctx, code, req.OriginalUrl, owner)
 
 		if err == nil {
 			log.Info("shorten: link created", "code", code, "attempt", attempt)
@@ -104,14 +95,14 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if constraint, ok := db.UniqueViolation(err); ok && constraint == linksPrimaryKeyIdx {
+		if errors.Is(err, repository.ErrCodeTaken) {
 			log.Warn("shorten: code collision, retrying", "code", code, "attempt", attempt)
 			continue
 		}
 
 		// token is valid but the user no longer exists (e.g. deleted or DB reset)
-		if constraint, ok := db.ForeignKeyViolation(err); ok {
-			log.Warn("shorten: owner does not exist", "constraint", constraint, "err", err)
+		if errors.Is(err, repository.ErrOwnerGone) {
+			log.Warn("shorten: owner does not exist", "err", err)
 			httpx.Error(w, http.StatusUnauthorized, "Session is no longer valid, please log in again", httpx.CodeInvalidToken)
 			return
 		}
@@ -130,19 +121,10 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	code := r.PathValue("code")
 
-	var original_url string
-
 	// look the link up and count the click in one atomic statement
-	err := lh.db.QueryRowContext(
-		ctx,
-		`UPDATE links
-		SET click_count = click_count + 1
-		WHERE code = $1
-		RETURNING original_url`,
-		code,
-	).Scan(&original_url)
+	original_url, err := lh.links.ResolveAndCount(ctx, code)
 
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, repository.ErrNotFound) {
 		log.Info("redirect: code not found", "code", code)
 		httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
 		return
@@ -171,51 +153,27 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	appURL := config.MustLoad().AppUrl
-	res := []CreateLinkResponseWithClickCounts{}
-
-	rows, err := lh.db.QueryContext(
-		ctx,
-		`SELECT code, original_url, click_count, created_at
-		FROM links WHERE user_id=$1
-		ORDER BY created_at DESC`,
-		userId,
-	)
-
+	links, err := lh.links.ListByUser(ctx, userId)
 	if err != nil {
 		log.Error("links: database lookup failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
-	defer rows.Close()
-
-	for rows.Next() {
-		var item CreateLinkResponseWithClickCounts
-
-		err := rows.Scan(
-			&item.Code, &item.OriginalURL, &item.ClickCount, &item.CreatedAt,
-		)
-		if err != nil {
-			log.Error("links: row scan failed", "err", err)
-			httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
-			return
-		}
-
-		item.ShortURL = appURL + item.Code
-		res = append(res, item)
-	}
-
-	if err = rows.Err(); err != nil {
-		log.Error("links: rows iteration error", "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
-		return
+	res := make([]CreateLinkResponseWithClickCounts, 0, len(links))
+	for _, l := range links {
+		res = append(res, CreateLinkResponseWithClickCounts{
+			CreateLinkResponse: CreateLinkResponse{Code: l.Code, ShortURL: appURL + l.Code},
+			OriginalURL:        l.OriginalURL,
+			ClickCount:         l.ClickCount,
+			CreatedAt:          l.CreatedAt,
+		})
 	}
 
 	log.Info("links: fetched all links", "count", len(res))
 	httpx.Success(w, http.StatusOK, "Links fetched", res)
 
 }
-
 
 func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -240,18 +198,13 @@ func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := lh.db.ExecContext(
-		ctx,
-		`DELETE FROM links WHERE user_id=$1 AND code = ANY($2)`,
-		userId, req.Codes,
-	)
+	deleted, err := lh.links.DeleteByUser(ctx, userId, req.Codes)
 	if err != nil {
 		log.Error("links: delete failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
-	deleted, _ := result.RowsAffected()
 	log.Info("links: deleted links", "count", deleted)
 	httpx.Success(w, http.StatusOK, "Links deleted", DeleteLinksResponse{Deleted: deleted})
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/binit2-1/punyurl/apps/api/internal/handlers"
 	"github.com/binit2-1/punyurl/apps/api/internal/logger"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
+	"github.com/binit2-1/punyurl/apps/api/internal/repository"
 )
 
 func main() {
@@ -27,7 +28,9 @@ func main() {
 	}
 	logger.Info("database connected")
 
-	lh := handlers.NewLinksHandler(db, logger)
+	linkRepo := repository.NewLinkRepo(db)
+
+	lh := handlers.NewLinksHandler(linkRepo, logger)
 	a := handlers.NewAuthHandler(db, logger)
 	s := handlers.NewStatsHandler(db, logger)
 
