@@ -1,6 +1,5 @@
 package handlers
 
-
-type CreateStatsResponse struct {
+type StatsResponse struct {
 	ClickCount int64 `json:"click_count"`
 }

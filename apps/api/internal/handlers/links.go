@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
@@ -60,7 +61,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req CreateLinkRequest
+	var req ShortenLinkRequest
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -88,7 +89,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 
 		if err == nil {
 			log.Info("shorten: link created", "code", code, "attempt", attempt)
-			httpx.Success(w, http.StatusCreated, "Link created successfully", CreateLinkResponse{
+			httpx.Success(w, http.StatusCreated, "Link created successfully", ShortenLinkResponse{
 				Code:     code,
 				ShortURL: app_url + code,
 			})
@@ -144,28 +145,72 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
-	userId, _ := middleware.UserID(ctx)
+	userId, ok := middleware.UserID(ctx)
+	if !ok {
+		log.Error("user_id: user id fetch failed")
+		httpx.Error(w, http.StatusUnauthorized, "Unauthorized", httpx.CodeUnauthenticated)
+		return
+	}
+
+	page := 1
+	limit := 10
+
+	if p := r.URL.Query().Get("page"); p != "" {
+		value, err := strconv.Atoi(p)
+		if err != nil || value < 1 {
+			log.Error("page: page number invalid", "err", err)
+			httpx.Error(w, http.StatusBadRequest, "Invalid page number", httpx.CodeValidationFailed)
+			return
+		}
+		page = value
+	}
+
+	if l := r.URL.Query().Get("limit"); l != "" {
+		value, err := strconv.Atoi(l)
+		if err != nil || value < 1 || value > 100 {
+			log.Error("link: link number invalid", "err", err)
+			httpx.Error(w, http.StatusBadRequest, "Limit must be between 1 and 100", httpx.CodeValidationFailed)
+			return
+		}
+		limit = value
+	}
 
 	appURL := config.MustLoad().AppUrl
-	links, err := lh.links.ListByUser(ctx, userId)
+	links, err := lh.links.ListByUser(ctx, userId, page, limit)
 	if err != nil {
 		log.Error("links: database lookup failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
 	}
 
-	res := make([]CreateLinkResponseWithClickCounts, 0, len(links))
+	total, err := lh.links.CountByUser(ctx, userId)
+	if err != nil {
+		log.Error("links: count failed", "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	items := make([]LinkResponse, 0, len(links))
 	for _, l := range links {
-		res = append(res, CreateLinkResponseWithClickCounts{
-			CreateLinkResponse: CreateLinkResponse{Code: l.Code, ShortURL: appURL + l.Code},
-			OriginalURL:        l.OriginalURL,
-			ClickCount:         l.ClickCount,
-			CreatedAt:          l.CreatedAt,
+		items = append(items, LinkResponse{
+			Code:        l.Code,
+			ShortURL:    appURL + l.Code,
+			OriginalURL: l.OriginalURL,
+			ClickCount:  l.ClickCount,
+			CreatedAt:   l.CreatedAt,
 		})
 	}
 
-	log.Info("links: fetched all links", "count", len(res))
-	httpx.Success(w, http.StatusOK, "Links fetched", res)
+	log.Info("links: fetched links", "count", len(items), "page", page, "limit", limit)
+	httpx.Success(w, http.StatusOK, "Links fetched", ListLinksResponse{
+		Links: items,
+		Pagination: Pagination{
+			Page:       page,
+			Limit:      limit,
+			Total:      total,
+			TotalPages: int((total + int64(limit) - 1) / int64(limit)),
+		},
+	})
 
 }
 

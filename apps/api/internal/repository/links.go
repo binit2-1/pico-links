@@ -57,26 +57,47 @@ func (r *LinkRepo) ResolveAndCount(ctx context.Context, code string) (string, er
 	return url, err
 }
 
-func (r *LinkRepo) ListByUser(ctx context.Context, userID string) ([]Link, error) {
+func (r *LinkRepo) ListByUser(ctx context.Context, userID string, page, limit int) ([]*Link, error) {
+
+	offset := (page - 1) * limit
+
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT code, original_url, click_count, created_at
-		 FROM links WHERE user_id = $1 ORDER BY created_at DESC`,
+		 FROM links WHERE user_id = $1 ORDER BY created_at DESC
+		 LIMIT $2 OFFSET $3`,
 		userID,
+		limit,
+		offset,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	links := []Link{}
+	links := make([]*Link, 0, limit)
 	for rows.Next() {
 		var l Link
 		if err := rows.Scan(&l.Code, &l.OriginalURL, &l.ClickCount, &l.CreatedAt); err != nil {
 			return nil, err
 		}
-		links = append(links, l)
+		links = append(links, &l)
 	}
-	return links, rows.Err()
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return links, nil
+}
+
+// CountByUser returns how many links the user owns.
+func (r *LinkRepo) CountByUser(ctx context.Context, userID string) (int64, error) {
+	var total int64
+	err := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM links WHERE user_id = $1`,
+		userID,
+	).Scan(&total)
+	return total, err
 }
 
 // DeleteByUser deletes the given codes, but only if they belong to the user.

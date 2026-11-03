@@ -1,22 +1,22 @@
 package handlers
 
-type CreateRegisterRequest struct {
+type RegisterRequest struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
 
-type CreateRegisterResponse struct {
+type RegisterResponse struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 }
 
-type CreateLoginRequest struct {
+type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
 
-type CreateLoginResponse struct {
+type LoginResponse struct {
 	Username string `json:"username"`
 	Email    string `json:"email"`
 }

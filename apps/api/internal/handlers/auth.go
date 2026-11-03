@@ -34,7 +34,7 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := a.logger.With("request_id", middleware.RequestID(ctx))
 
-	var req CreateRegisterRequest
+	var req RegisterRequest
 
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
@@ -78,7 +78,7 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 
 	log.Info("register: user created", "username", req.Username)
 
-	httpx.Success(w, http.StatusCreated, "User created successfully", CreateRegisterResponse{
+	httpx.Success(w, http.StatusCreated, "User created successfully", RegisterResponse{
 		Username: req.Username,
 		Email:    req.Email,
 	})
@@ -89,7 +89,7 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := a.logger.With("request_id", middleware.RequestID(ctx))
 
-	var req CreateLoginRequest
+	var req LoginRequest
 	err := json.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
 		log.Warn("login: malformed request body", "err", err)
@@ -163,7 +163,7 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	httpx.Success(w, http.StatusOK, "Login successful", CreateLoginResponse{
+	httpx.Success(w, http.StatusOK, "Login successful", LoginResponse{
 		Email:    user.Email,
 		Username: user.Username,
 	})

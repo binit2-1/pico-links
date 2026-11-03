@@ -8,7 +8,7 @@ import { isValidUrl } from "@/lib/url-validation";
 import { cn } from "@/lib/utils";
 import { authService } from "@/services/auth.service";
 import { linksService } from "@/services/links.service";
-import type { GetLinksResponse as Link } from "@/types/links";
+import type { LinkResponse as Link, Pagination } from "@/types/links";
 
 const COPIED_RESET_MS = 2000;
 const PAGE_SIZE = 5;
@@ -40,6 +40,7 @@ const LinkWorkspace = () => {
   const [links, setLinks] = useState<Link[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: PAGE_SIZE, total: 0, total_pages: 1 });
 
   const [url, setUrl] = useState("");
   const [shortening, setShortening] = useState(false);
@@ -53,13 +54,16 @@ const LinkWorkspace = () => {
   const [deleteError, setDeleteError] = useState("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  const loadLinks = async () => {
+  const loadLinks = async (targetPage = page) => {
     setLoading(true);
     setLoadError("");
     try {
       const user = await authService.me();
       setUserId(user.id);
-      setLinks(await linksService.getAllLinks());
+      const res = await linksService.getAllLinks(targetPage, PAGE_SIZE);
+      setLinks(res.links);
+      setPagination(res.pagination);
+      setPage(res.pagination.page);
     } catch (err) {
       setLoadError(errorMessage(err, "Failed to load your links"));
     } finally {
@@ -78,11 +82,11 @@ const LinkWorkspace = () => {
     return links.filter((l) => l.short_url.toLowerCase().includes(q) || l.original_url.toLowerCase().includes(q));
   }, [links, query]);
 
-  // Derived rather than stored, so deleting the last row of a page falls back to the previous page.
-  const totalPages = Math.max(1, Math.ceil(filteredLinks.length / PAGE_SIZE));
-  const currentPage = Math.min(page, totalPages);
-  const pageStart = (currentPage - 1) * PAGE_SIZE;
-  const visibleLinks = filteredLinks.slice(pageStart, pageStart + PAGE_SIZE);
+  // Paging is server-side; search only filters the page currently loaded.
+  const totalPages = Math.max(1, pagination.total_pages);
+  const currentPage = pagination.page;
+  const pageStart = (currentPage - 1) * pagination.limit;
+  const visibleLinks = filteredLinks;
 
   // Only act on rows the user can see, so a search or page change can't hide what a bulk delete removes.
   const selectedVisible = visibleLinks.filter((l) => selected.has(l.code)).map((l) => l.code);
@@ -100,10 +104,10 @@ const LinkWorkspace = () => {
     try {
       const created = await linksService.shortenLink({ original_url: url });
       const link: Link = { ...created, original_url: url, click_count: 0, created_at: new Date().toISOString() };
-      setLinks((prev) => [link, ...prev]);
-      setPage(1);
       setLatest(link);
       setUrl("");
+      setSelected(new Set());
+      await loadLinks(1);
     } catch (err) {
       setShortenError(errorMessage(err, "Failed to create link"));
     } finally {
@@ -128,8 +132,8 @@ const LinkWorkspace = () => {
     setSelected(allSelected ? new Set() : new Set(visibleLinks.map((l) => l.code)));
 
   const goToPage = (next: number) => {
-    setPage(next);
     setSelected(new Set());
+    loadLinks(next);
   };
 
   const deleteCodes = async (codes: string[]) => {
@@ -139,9 +143,11 @@ const LinkWorkspace = () => {
     try {
       await linksService.deleteLinks(userId, codes);
       const removed = new Set(codes);
-      setLinks((prev) => prev.filter((l) => !removed.has(l.code)));
       setSelected((prev) => new Set([...prev].filter((c) => !removed.has(c))));
       setLatest((prev) => (prev && removed.has(prev.code) ? null : prev));
+      // Fall back a page if the delete emptied the current one.
+      const emptied = codes.length >= links.length && currentPage > 1;
+      await loadLinks(emptied ? currentPage - 1 : currentPage);
     } catch (err) {
       setDeleteError(errorMessage(err, "Failed to delete links"));
     } finally {
@@ -211,7 +217,6 @@ const LinkWorkspace = () => {
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
-                  setPage(1);
                 }}
                 className="w-full min-w-0 bg-transparent text-base outline-none sm:w-48 sm:text-sm"
               />
@@ -230,7 +235,7 @@ const LinkWorkspace = () => {
         {!loading && loadError && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-900/15 p-4 sm:px-6">
             <p role="alert" className="text-sm text-red-700">{loadError}</p>
-            <Button tone={TONES.neutral} onClick={loadLinks}>Retry</Button>
+            <Button tone={TONES.neutral} onClick={() => loadLinks()}>Retry</Button>
           </div>
         )}
 
@@ -329,7 +334,7 @@ const LinkWorkspace = () => {
             {totalPages > 1 && (
               <nav aria-label="Links pagination" className="flex items-center justify-between gap-3 border-t border-neutral-900/15 px-4 py-3 sm:px-6">
                 <p className="text-sm text-neutral-600">
-                  {pageStart + 1}–{pageStart + visibleLinks.length} of {filteredLinks.length}
+                  {pageStart + 1}–{pageStart + links.length} of {pagination.total}
                 </p>
                 <div className="flex items-center gap-3">
                   <Button

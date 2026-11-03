@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowDownRight, ArrowRight, Check, Copy, LoaderCircle, X } from "lucide-react";
-import type { ShortenedLink } from "@/types/links";
+import type { ShortenLinkResponse } from "@/types/links";
 import { linksService } from "@/services/links.service";
 import { isValidUrl } from "@/lib/url-validation";
 import Button from "@/components/ui/button";
@@ -26,7 +26,7 @@ const UrlInput = () => {
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
-  const [links, setLinks] = useState<ShortenedLink[]>([]);
+  const [links, setLinks] = useState<ShortenLinkResponse[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   useEffect(() => {
@@ -78,7 +78,7 @@ const UrlInput = () => {
     }
   };
 
-  const copyLink = async ({ code, short_url }: ShortenedLink) => {
+  const copyLink = async ({ code, short_url }: ShortenLinkResponse) => {
     await navigator.clipboard.writeText(short_url);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode((current) => (current === code ? null : current)), STATUS_RESET_MS);

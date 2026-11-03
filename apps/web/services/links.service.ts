@@ -1,15 +1,15 @@
 import { apiRequest } from "@/lib/api-client";
-import type { ShortenedLink, CreateLinkInput, GetLinksResponse } from "@/types/links";
+import type { ShortenLinkResponse, ShortenLinkRequest, ListLinksResponse } from "@/types/links";
 
 export const linksService = {
-  shortenLink: async (input: CreateLinkInput): Promise<ShortenedLink> => {
-    return await apiRequest<ShortenedLink>("/api/v1/links/shorten", {
+  shortenLink: async (input: ShortenLinkRequest): Promise<ShortenLinkResponse> => {
+    return await apiRequest<ShortenLinkResponse>("/api/v1/links/shorten", {
       method: "POST",
       body: JSON.stringify(input),
     });
   },
-  getAllLinks: () =>
-    apiRequest<GetLinksResponse[]>("/api/v1/links", { method: "GET" }),
+  getAllLinks: (page: number, limit: number) =>
+    apiRequest<ListLinksResponse>(`/api/v1/links?page=${page}&limit=${limit}`, { method: "GET" }),
   deleteLinks: (userId: string, codes: string[]) =>
     apiRequest<{ deleted: number }>(`/api/v1/links/${userId}`, {
       method: "DELETE",

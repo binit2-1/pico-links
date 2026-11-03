@@ -41,5 +41,5 @@ func (s StatsHandler) Stats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.Success(w, http.StatusOK, "Click count fetched", CreateStatsResponse{ClickCount: total})
+	httpx.Success(w, http.StatusOK, "Click count fetched", StatsResponse{ClickCount: total})
 }
