@@ -1,25 +1,16 @@
 "use client"
 import { STATS } from "@/lib/constants"
-import { authService } from "@/services/auth.service"
 import { statService } from "@/services/stats.service"
 import { useEffect, useState } from "react"
 
 export default function DashboardPage() {
   const [clickCount, setValue] = useState<number | null>(null)
   
-  const fetchClickCount = async() => {
-    try {
-      const {id} = await authService.me()
-      const {click_count} = await statService.stats(id)
-      setValue(click_count)
-    } catch (error) {
-      console.error("failed to fetch click count", error)
-    }
-  }
-
   useEffect(() => {
-    fetchClickCount()
-  },[])
+    statService.stats()
+      .then(({ click_count }) => setValue(click_count))
+      .catch((error) => console.error("failed to fetch click count", error))
+  }, [])
 
   // Start from the placeholder cards, then fill in the click count once it has loaded.
   const cards = STATS.map((card) =>

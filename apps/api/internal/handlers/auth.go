@@ -222,6 +222,26 @@ func (a AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
 
 }
 
+// LogoutUser revokes the session behind the refresh token cookie and clears both auth cookies.
+// It always succeeds from the client's point of view, so an expired access token can still log out.
+func (a AuthHandler) LogoutUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	log := a.logger.With("request_id", middleware.RequestID(ctx))
+
+	if cookie, err := r.Cookie("refresh_token"); err == nil && cookie.Value != "" {
+		if err := a.sessions.Revoke(ctx, services.HashRefreshToken(cookie.Value)); err != nil {
+			log.Error("logout: session revoke failed", "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "Failed to log out", httpx.CodeInternalError)
+			return
+		}
+	}
+
+	services.SetAuthCookie(w, "", "", -1, -1)
+
+	log.Info("logout: success")
+	httpx.Success(w, http.StatusOK, "Logged out successfully", nil)
+}
+
 func (a AuthHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := a.logger.With("request_id", middleware.RequestID(ctx))

@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { LayoutDashboard, Link2, Menu, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { ChevronDown, LayoutDashboard, Link2, LogOut, Menu, X } from "lucide-react";
 import Button from "@/components/ui/button";
 import Logo from "@/components/logo";
 import Breadcrumbs from "@/components/breadcrumbs";
 import { cn } from "@/lib/utils";
+import { authService } from "@/services/auth.service";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard, tone: "#C8B6FF" },
@@ -43,12 +44,102 @@ const NavLinks = ({ pathname, onNavigate, className }: { pathname: string; onNav
   </ul>
 );
 
+const Avatar = ({ username, className }: { username: string; className?: string }) => (
+  <span
+    aria-hidden
+    className={cn(
+      "flex shrink-0 items-center justify-center rounded-full bg-[#BBD0FF] font-display uppercase",
+      className,
+    )}
+  >
+    {username.charAt(0)}
+  </span>
+);
+
+const UserMenu = ({ username, onLogout, loggingOut }: { username: string; onLogout: () => void; loggingOut: boolean }) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative hidden md:block">
+      <button
+        ref={triggerRef}
+        type="button"
+        title={username}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="dashboard-user-menu"
+        onClick={() => setOpen((o) => !o)}
+        className="flex cursor-pointer items-center gap-3 py-1 pr-1 pl-3 outline-offset-4 hover:bg-neutral-900/5 focus-visible:outline-2 focus-visible:outline-neutral-900"
+      >
+        <span className="max-w-56 truncate font-display text-lg tracking-wide">{username}</span>
+        <Avatar username={username} className="size-11 text-lg" />
+        <ChevronDown aria-hidden className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div
+          id="dashboard-user-menu"
+          role="menu"
+          aria-label="Account"
+          className="absolute top-full right-0 z-40 mt-2 w-52 border border-neutral-900/15 bg-white p-2 shadow-[4px_4px_0_0_rgb(23_23_23/0.15)]"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            autoFocus
+            disabled={loggingOut}
+            onClick={onLogout}
+            className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm outline-none hover:bg-[#FFDCC2] focus-visible:bg-[#FFDCC2] disabled:cursor-wait disabled:opacity-60"
+          >
+            <LogOut aria-hidden className="size-4" />
+            {loggingOut ? "Logging out…" : "Log out"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const DashboardShell = ({ username, children }: { username: string; children: ReactNode }) => {
   const pathname = usePathname();
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const closeMenu = () => setMenuOpen(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await authService.logout();
+    } catch (error) {
+      // the session cookies may already be gone; send the user to login either way
+      console.error("logout failed", error);
+    }
+    router.replace("/login");
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -73,15 +164,7 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
             <span className="font-display text-xl tracking-wide">puny url</span>
           </Link>
 
-          <span
-            title={username}
-            className="hidden items-center gap-3 text-sm md:flex"
-          >
-            <span className="max-w-40 truncate">{username}</span>
-            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#BBD0FF] font-display uppercase">
-              {username.charAt(0)}
-            </span>
-          </span>
+          <UserMenu username={username} onLogout={handleLogout} loggingOut={loggingOut} />
 
           <Button
             size="icon"
@@ -131,15 +214,19 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
           <nav aria-label="Dashboard mobile" className="min-h-0 flex-1 overflow-y-auto p-3">
             <NavLinks pathname={pathname} onNavigate={closeMenu} className="flex flex-col gap-3" />
           </nav>
-          <p className="flex shrink-0 items-center gap-3 border-t border-neutral-900/15 p-3 text-sm">
-            <span
-              aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#BBD0FF] font-display uppercase"
+          <div className="flex shrink-0 items-center gap-3 border-t border-neutral-900/15 p-3">
+            <Avatar username={username} className="size-11 text-lg" />
+            <span className="min-w-0 flex-1 truncate font-display text-lg tracking-wide">{username}</span>
+            <Button
+              size="icon"
+              tone="#FFDCC2"
+              aria-label="Log out"
+              disabled={loggingOut}
+              onClick={handleLogout}
             >
-              {username.charAt(0)}
-            </span>
-            <span className="min-w-0 truncate">{username}</span>
-          </p>
+              <LogOut className="size-5" />
+            </Button>
+          </div>
         </aside>
       </div>
 

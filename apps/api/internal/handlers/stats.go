@@ -24,12 +24,10 @@ func NewStatsHandler(links *repository.LinkRepo, logger *slog.Logger) *StatsHand
 func (s StatsHandler) Stats(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := s.logger.With("request_id", middleware.RequestID(ctx))
-	userId := r.PathValue("id")
-
-	// users may only read their own stats
-	if authedID, _ := middleware.UserID(ctx); authedID != userId {
-		log.Warn("stats: user id does not match token", "path_user_id", userId)
-		httpx.Error(w, http.StatusForbidden, "Forbidden", httpx.CodeForbidden)
+	userId, ok := middleware.UserID(ctx)
+	if !ok {
+		log.Warn("stats: user id missing from context")
+		httpx.Error(w, http.StatusUnauthorized, "Unauthorized", httpx.CodeUnauthenticated)
 		return
 	}
 

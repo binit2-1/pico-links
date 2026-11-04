@@ -41,3 +41,13 @@ func (r *SessionRepo) Rotate(ctx context.Context, oldHash, newHash string, expir
 	}
 	return userID, err
 }
+
+// Revoke marks the session with this refresh token hash as revoked so it can't be rotated again.
+// Revoking an unknown or already revoked token is not an error.
+func (r *SessionRepo) Revoke(ctx context.Context, refreshHash string) error {
+	_, err := r.db.ExecContext(ctx,
+		`UPDATE sessions SET revoked_at = NOW() WHERE refresh_token_hash = $1 AND revoked_at IS NULL`,
+		refreshHash,
+	)
+	return err
+}

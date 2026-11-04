@@ -47,10 +47,11 @@ func main() {
 	mux.HandleFunc("POST /api/v1/auth/register", a.RegisterUser)
 	mux.HandleFunc("POST /api/v1/auth/login", a.LoginUser)
 	mux.HandleFunc("POST /api/v1/auth/refresh", a.RefreshToken)
+	mux.HandleFunc("POST /api/v1/auth/logout", middleware.Protect(a.LogoutUser))
 
 	//protected routes
 	mux.HandleFunc("GET /api/v1/auth/me", middleware.Protect(a.GetMe))
-	mux.HandleFunc("GET /api/v1/stats/{id}", middleware.Protect(s.Stats))
+	mux.HandleFunc("GET /api/v1/stats", middleware.Protect(s.Stats))
 
 	//links (users and guests)
 	mux.HandleFunc("GET /api/v1/links", middleware.ResolveOwner(lh.GetAllLinks))
