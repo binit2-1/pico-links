@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/binit2-1/punyurl/apps/api/internal/cache"
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
 	"github.com/binit2-1/punyurl/apps/api/internal/db"
 	"github.com/binit2-1/punyurl/apps/api/internal/handlers"
@@ -21,12 +22,21 @@ func main() {
 	logger := logger.New(cfg.Env)
 	slog.SetDefault(logger)
 
+	//psql
 	db, err := db.Connect(cfg.DbUrl)
 	if err != nil {
 		logger.Error("database connection failed", "err", err)
 		os.Exit(1)
 	}
 	logger.Info("database connected")
+
+	//redis
+	_, err = cache.ConnectCache(cfg.RedisUrl)
+	if err != nil {
+		logger.Error("cache connection failed", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("cache connected")
 
 	linkRepo := repository.NewLinkRepo(db)
 	userRepo := repository.NewUserRepo(db)

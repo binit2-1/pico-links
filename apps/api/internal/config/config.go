@@ -12,6 +12,7 @@ type Config struct {
 	DbUrl     string
 	AppUrl    string
 	JwtSecret string
+	RedisUrl  string
 }
 
 func MustLoadDatabaseURL() string {
@@ -53,12 +54,18 @@ func MustLoad() Config {
 		panic("JWT_SECRET is required")
 	}
 
+	redisUrl := os.Getenv("REDIS_URL")
+	if redisUrl == "" {
+		panic("REDIS_URL is required")
+	}
+
 	return Config{
-		Port:   port,
-		Env:    env,
-		DbUrl:  dbUrl,
-		AppUrl: appUrl,
+		Port:      port,
+		Env:       env,
+		DbUrl:     dbUrl,
+		AppUrl:    appUrl,
 		JwtSecret: jwtSecret,
+		RedisUrl:  redisUrl,
 	}
 
 }
