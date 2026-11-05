@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/binit2-1/punyurl/apps/api/internal/cache"
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
 	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
 	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
@@ -31,18 +32,18 @@ type Links struct {
 
 type LinksHandler struct {
 	links  *repository.LinkRepo
+	cache  *cache.LinkCache
 	logger *slog.Logger
 }
 
-func NewLinksHandler(links *repository.LinkRepo, logger *slog.Logger) *LinksHandler {
+func NewLinksHandler(links *repository.LinkRepo, cache *cache.LinkCache, logger *slog.Logger) *LinksHandler {
 	return &LinksHandler{
 		links:  links,
+		cache:  cache,
 		logger: logger,
 	}
 }
 
-// ownerFromContext builds the Owner set by the OWNER middleware: exactly one
-// field is set, the other stays NULL (satisfies links_owner_check).
 func ownerFromContext(ctx context.Context) (repository.Owner, bool) {
 	var owner repository.Owner
 	if id, ok := middleware.UserID(ctx); ok {
@@ -131,19 +132,29 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	code := r.PathValue("code")
 
-	// look the link up and count the click in one atomic statement
-	original_url, err := lh.links.ResolveAndCount(ctx, code)
-
-	if errors.Is(err, repository.ErrNotFound) {
-		log.Info("redirect: code not found", "code", code)
-		httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
-		return
-	}
-
+	original_url, err := lh.cache.Get(ctx, code)
 	if err != nil {
-		log.Error("redirect: link lookup failed", "code", code, "err", err)
-		httpx.Error(w, http.StatusInternalServerError, "internal server error", httpx.CodeInternalError)
-		return
+		if !errors.Is(err, cache.ErrCacheMiss) {
+			log.Warn("redirect: cache get failed", "code", code, "err", err)
+		}
+		// look the link up and count the click in one atomic statement
+		original_url, err := lh.links.ResolveAndCount(ctx, code)
+
+		if errors.Is(err, repository.ErrNotFound) {
+			log.Info("redirect: code not found", "code", code)
+			httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
+			return
+		}
+
+		if err != nil {
+			log.Error("redirect: link lookup failed", "code", code, "err", err)
+			httpx.Error(w, http.StatusInternalServerError, "internal server error", httpx.CodeInternalError)
+			return
+		}
+
+		if err := lh.cache.Set(ctx, code, original_url); err != nil {
+			log.Warn("redirect: cache set failed", "code", code, "err", err)
+		}
 	}
 
 	log.Debug("redirect: redirecting", "code", code)
@@ -250,6 +261,11 @@ func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {
 		log.Error("links: delete failed", "err", err)
 		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
 		return
+	}
+
+	err = lh.cache.Delete(ctx, req.Codes...)
+	if err != nil {
+		log.Warn("links: cache invalidation failed", "err", err)
 	}
 
 	log.Info("links: deleted links", "count", deleted)

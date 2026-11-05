@@ -31,7 +31,7 @@ func main() {
 	logger.Info("database connected")
 
 	//redis
-	_, err = cache.ConnectCache(cfg.RedisUrl)
+	client, err := cache.ConnectCache(cfg.RedisUrl)
 	if err != nil {
 		logger.Error("cache connection failed", "err", err)
 		os.Exit(1)
@@ -42,7 +42,10 @@ func main() {
 	userRepo := repository.NewUserRepo(db)
 	sessionRepo := repository.NewSessionRepo(db)
 
-	lh := handlers.NewLinksHandler(linkRepo, logger)
+	//caches
+	linkCache := cache.NewLinkCache(client)
+
+	lh := handlers.NewLinksHandler(linkRepo, linkCache, logger)
 	a := handlers.NewAuthHandler(userRepo, sessionRepo, linkRepo, logger)
 	s := handlers.NewStatsHandler(linkRepo, logger)
 
