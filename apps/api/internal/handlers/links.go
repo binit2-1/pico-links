@@ -138,7 +138,7 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 			log.Warn("redirect: cache get failed", "code", code, "err", err)
 		}
 		// look the link up and count the click in one atomic statement
-		original_url, err := lh.links.ResolveAndCount(ctx, code)
+		original_url, err = lh.links.ResolveAndCount(ctx, code)
 
 		if errors.Is(err, repository.ErrNotFound) {
 			log.Info("redirect: code not found", "code", code)
@@ -155,6 +155,11 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 		if err := lh.cache.Set(ctx, code, original_url); err != nil {
 			log.Warn("redirect: cache set failed", "code", code, "err", err)
 		}
+	}
+
+	err = lh.cache.IncrementClick(ctx, code)
+	if err != nil {
+		log.Warn("failed to increment click count", "err", err)
 	}
 
 	log.Debug("redirect: redirecting", "code", code)
@@ -212,11 +217,23 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]LinkResponse, 0, len(links))
 	for _, l := range links {
+		clicks, err := lh.cache.GetLinkClicks(ctx, l.Code)
+		if err != nil {
+			if !errors.Is(err, cache.ErrCacheMiss) {
+				log.Warn("links: cache click lookup failed", "code", l.Code, "err", err)
+			}
+			clicks = l.ClickCount // miss or error: use the Postgres value
+			// seed Redis so later INCRs continue from the real total
+			if err := lh.cache.SetClicks(ctx, l.Code, clicks); err != nil {
+				log.Warn("links: cache click seed failed", "code", l.Code, "err", err)
+			}
+		}
+
 		items = append(items, LinkResponse{
 			Code:        l.Code,
 			ShortURL:    appURL + l.Code,
 			OriginalURL: l.OriginalURL,
-			ClickCount:  l.ClickCount,
+			ClickCount:  clicks,
 			CreatedAt:   l.CreatedAt,
 		})
 	}
