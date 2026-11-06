@@ -19,14 +19,6 @@ func NewLinkCache(client *redis.Client) *LinkCache {
 	}
 }
 
-func linkKey(code string) string {
-	return "punyurl:link:" + code
-}
-
-func clickKey(code string) string {
-	return "punyurl:clicks:" + code
-}
-
 const linkCacheTTL = 24 * time.Hour
 
 func (c *LinkCache) Get(ctx context.Context, code string) (string, error) {

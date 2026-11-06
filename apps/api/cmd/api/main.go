@@ -1,11 +1,12 @@
 package main
 
 import (
-	"github.com/go-redis/redis_rate/v10"
 	"log/slog"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/go-redis/redis_rate/v10"
 
 	"github.com/binit2-1/punyurl/apps/api/internal/cache"
 	"github.com/binit2-1/punyurl/apps/api/internal/config"
@@ -45,7 +46,9 @@ func main() {
 
 	//caches
 	linkCache := cache.NewLinkCache(client)
-	shortenLimiter := cache.NewRateLimiter(client, redis_rate.PerMinute(10))
+	shortenLimiter := cache.NewRateLimiter(client, redis_rate.PerMinute(10), "shorten")
+	loginLimiter := cache.NewRateLimiter(client, redis_rate.PerMinute(5), "login")
+	registerLimiter := cache.NewRateLimiter(client, redis_rate.PerHour(5), "register")
 
 	lh := handlers.NewLinksHandler(linkRepo, linkCache, logger)
 	a := handlers.NewAuthHandler(userRepo, sessionRepo, linkRepo, logger)
@@ -59,8 +62,8 @@ func main() {
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
 
 	//auth
-	mux.HandleFunc("POST /api/v1/auth/register", a.RegisterUser)
-	mux.HandleFunc("POST /api/v1/auth/login", a.LoginUser)
+	mux.HandleFunc("POST /api/v1/auth/register", middleware.RateLimit(registerLimiter, a.RegisterUser))
+	mux.HandleFunc("POST /api/v1/auth/login", middleware.RateLimit(loginLimiter, a.LoginUser))
 	mux.HandleFunc("POST /api/v1/auth/refresh", a.RefreshToken)
 	mux.HandleFunc("POST /api/v1/auth/logout", middleware.Protect(a.LogoutUser))
 

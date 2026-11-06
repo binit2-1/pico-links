@@ -11,21 +11,19 @@ import (
 type RateLimiter struct {
 	limiter *redis_rate.Limiter
 	limit   redis_rate.Limit
+	name    string
 }
 
-func NewRateLimiter(client *redis.Client, limit redis_rate.Limit) *RateLimiter {
+func NewRateLimiter(client *redis.Client, limit redis_rate.Limit, name string) *RateLimiter {
 	return &RateLimiter{
 		limiter: redis_rate.NewLimiter(client),
 		limit:   limit,
+		name:    name,
 	}
 }
 
-func rateLimitKey(id string) string {
-	return "punyurl:shorten:" + id
-}
-
 func (rl *RateLimiter) Allow(ctx context.Context, id string) (*redis_rate.Result, error) {
-	res, err := rl.limiter.Allow(ctx, rateLimitKey(id), rl.limit)
+	res, err := rl.limiter.Allow(ctx, rateLimitKey(rl.name, id), rl.limit)
 	if err != nil {
 		return nil, fmt.Errorf("redis_rate.Allow: %w", err)
 	}
