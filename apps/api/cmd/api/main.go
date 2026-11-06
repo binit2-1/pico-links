@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/go-redis/redis_rate/v10"
 	"log/slog"
 	"net/http"
 	"os"
@@ -44,6 +45,7 @@ func main() {
 
 	//caches
 	linkCache := cache.NewLinkCache(client)
+	shortenLimiter := cache.NewRateLimiter(client, redis_rate.PerMinute(10))
 
 	lh := handlers.NewLinksHandler(linkRepo, linkCache, logger)
 	a := handlers.NewAuthHandler(userRepo, sessionRepo, linkRepo, logger)
@@ -68,7 +70,7 @@ func main() {
 
 	//links (users and guests)
 	mux.HandleFunc("GET /api/v1/links", middleware.ResolveOwner(lh.GetAllLinks))
-	mux.HandleFunc("POST /api/v1/links/shorten", middleware.ResolveOwner(lh.ShortenLink))
+	mux.HandleFunc("POST /api/v1/links/shorten", middleware.ResolveOwner(middleware.RateLimit(shortenLimiter, lh.ShortenLink)))
 	mux.HandleFunc("DELETE /api/v1/links", middleware.ResolveOwner(lh.DeleteLinks))
 	mux.HandleFunc("GET /{code}", lh.RedirectLink)
 

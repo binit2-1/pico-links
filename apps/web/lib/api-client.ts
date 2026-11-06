@@ -34,6 +34,12 @@ export async function apiRequest<T>(
 
     if (!response.ok) {
         const body = await response.json().catch(() => null);
+
+        if (response.status === 429) {
+            const wait = response.headers.get("Retry-After");
+            throw new Error(wait ? `Too many requests. Try again in ${wait}s.` : "Too many requests. Try again later.");
+        }
+
         throw new Error(body?.error?.message ?? `API request failed: ${response.status}`);
     }
 
