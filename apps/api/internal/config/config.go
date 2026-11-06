@@ -7,12 +7,13 @@ import (
 )
 
 type Config struct {
-	Port      string
-	Env       string
-	DbUrl     string
-	AppUrl    string
-	JwtSecret string
-	RedisUrl  string
+	Port           string
+	Env            string
+	DbUrl          string
+	AppUrl         string
+	JwtSecret      string
+	RedisUrl       string
+	ClientIPHeader string
 }
 
 func MustLoadDatabaseURL() string {
@@ -59,13 +60,16 @@ func MustLoad() Config {
 		panic("REDIS_URL is required")
 	}
 
+	clientIpHeader := os.Getenv("CLIENT_IP_HEADER")
+
 	return Config{
-		Port:      port,
-		Env:       env,
-		DbUrl:     dbUrl,
-		AppUrl:    appUrl,
-		JwtSecret: jwtSecret,
-		RedisUrl:  redisUrl,
+		Port:           port,
+		Env:            env,
+		DbUrl:          dbUrl,
+		AppUrl:         appUrl,
+		JwtSecret:      jwtSecret,
+		RedisUrl:       redisUrl,
+		ClientIPHeader: clientIpHeader,
 	}
 
 }

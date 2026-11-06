@@ -3,7 +3,6 @@ package middleware
 import (
 	"log/slog"
 	"math"
-	"net"
 	"net/http"
 	"strconv"
 
@@ -40,9 +39,5 @@ func callerID(r *http.Request) string {
 	if uid, ok := UserID(r.Context()); ok {
 		return "user:" + uid
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	return "ip:" + host
+	return "ip:" + ClientIP(r)
 }

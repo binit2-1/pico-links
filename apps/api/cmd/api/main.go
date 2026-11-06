@@ -22,6 +22,7 @@ func main() {
 	cfg := config.MustLoad()
 
 	logger := logger.New(cfg.Env)
+	middleware.ClientIPHeader = cfg.ClientIPHeader
 	slog.SetDefault(logger)
 
 	//psql

@@ -40,6 +40,7 @@ func Logging(logger *slog.Logger) func(http.Handler) http.Handler {
 				"status", sw.status,
 				"duration_ms", time.Since(start).Milliseconds(),
 				"remote_addr", r.RemoteAddr,
+				"client_ip", ClientIP(r),
 			)
 		})
 	}

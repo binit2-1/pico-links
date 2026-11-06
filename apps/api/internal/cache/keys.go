@@ -1,6 +1,5 @@
 package cache
 
-
 // Layout: punyurl:<kind>:<id>
 //
 //	punyurl:link:<code>                  cached original URL
