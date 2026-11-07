@@ -1,12 +1,51 @@
-import type { ComponentProps } from "react";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { SITE_NAME } from "@/lib/site";
 
-const Logo = (props: ComponentProps<"svg">) => (
-  <svg viewBox="0 0 429 501" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden {...props}>
-    <path d="M111.375 249.657C103.562 296.089 188.78 -76.5613 362.517 48.1864C506.204 151.357 247.286 322.762 247.286 322.762" strokeWidth="45" strokeLinecap="round" stroke="#E7C6FF" />
-    <path d="M89.3285 303.538C-87.3432 416.041 133.666 596.898 209.328 367.538" strokeWidth="45" strokeLinecap="round" stroke="#FFD6FF" />
-    <path d="M218.841 209.182L238.896 227.259" strokeWidth="31" strokeLinecap="round" stroke="#4A004A" />
-    <path d="M277.76 143.817L297.815 161.894" strokeWidth="31" strokeLinecap="round" stroke="#4A004A" />
-  </svg>
+// Plain <img>: the site is a static export, so there's no image optimizer to route through.
+export const Logo = ({ size = 24, className }: { size?: number; className?: string }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img
+    src="/logo.png"
+    srcSet="/logo.png 1x, /logo@2x.png 2x"
+    width={size}
+    height={size}
+    alt=""
+    aria-hidden
+    draggable={false}
+    className={cn("shrink-0 select-none", className)}
+  />
 );
+
+type WordmarkProps = {
+  size?: "sm" | "md";
+  iconOnly?: boolean;
+  href?: string;
+  className?: string;
+};
+
+const SIZES = {
+  sm: { icon: 22, text: "text-[17px]" },
+  md: { icon: 26, text: "text-xl" },
+};
+
+export const Wordmark = ({ size = "md", iconOnly = false, href = "/", className }: WordmarkProps) => {
+  const s = SIZES[size];
+  return (
+    <Link
+      href={href}
+      aria-label={`${SITE_NAME} home`}
+      className={cn(
+        "flex items-center gap-1.5 rounded-md text-neutral-950 outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        className,
+      )}
+    >
+      <Logo size={s.icon} />
+      {!iconOnly && (
+        <span className={cn("font-medium tracking-[-0.02em]", s.text)}>{SITE_NAME}</span>
+      )}
+    </Link>
+  );
+};
 
 export default Logo;

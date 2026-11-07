@@ -1,134 +1,70 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, LayoutDashboard, Link2, LogOut, Menu, X } from "lucide-react";
-import Button from "@/components/ui/button";
-import Logo from "@/components/logo";
+import { Sidebar, useSidebar } from "@cloudflare/kumo/components/sidebar";
+import { ListIcon, PlusIcon } from "@phosphor-icons/react/dist/ssr";
 import Breadcrumbs from "@/components/breadcrumbs";
-import { cn } from "@/lib/utils";
+import AppSidebar from "@/components/sidebar";
+import { buttonClass } from "@/components/ui/button";
+import ThemeToggle from "@/components/theme-toggle";
+import UserMenu from "@/components/user-menu";
+import { UserProvider } from "@/components/user-context";
+import { NEW_LINK_HREF, requestNewLink } from "@/lib/new-link";
 import { authService } from "@/services/auth.service";
+import type { UserMe } from "@/types/user";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, tone: "#C8B6FF" },
-  { href: "/dashboard/generate", label: "Generate", icon: Link2, tone: "#B9EBD8" },
-];
+const COLLAPSED_KEY = "sidebar-collapsed";
 
-const NavLinks = ({ pathname, onNavigate, className }: { pathname: string; onNavigate?: () => void; className?: string }) => (
-  <ul className={className}>
-    {NAV_ITEMS.map(({ href, label, icon: Icon, tone }) => {
-      const active = pathname.replace(/\/$/, "") === href;
-      return (
-        <li key={href}>
-          <Link
-            href={href}
-            aria-current={active ? "page" : undefined}
-            onClick={onNavigate}
-            style={{ "--depth": "6px", "--tone": active ? tone : "#F1F1F1" } as CSSProperties}
-            className="group relative block pb-1.5 outline-offset-2 focus-visible:outline-2 focus-visible:outline-neutral-900"
-          >
-            <span
-              aria-hidden
-              className="absolute inset-x-0 top-(--depth) bottom-0 bg-[color-mix(in_srgb,var(--tone),black_16%)]"
-            />
-            <span className="relative flex h-10 items-center gap-2 bg-(--tone) px-4 font-display text-sm tracking-wide uppercase transition-[translate] duration-75 group-active:translate-y-(--depth)">
-              <Icon aria-hidden className="size-5 shrink-0" />
-              {label}
-            </span>
-          </Link>
-        </li>
-      );
-    })}
-  </ul>
-);
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
-const Avatar = ({ username, className }: { username: string; className?: string }) => (
-  <span
-    aria-hidden
-    className={cn(
-      "flex shrink-0 items-center justify-center rounded-full bg-[#BBD0FF] font-display uppercase",
-      className,
-    )}
-  >
-    {username.charAt(0)}
-  </span>
-);
+const saveOpen = (open: boolean) => {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, open ? "0" : "1");
+  } catch {
+    // storage unavailable; the toggle still works for this visit
+  }
+};
 
-const UserMenu = ({ username, onLogout, loggingOut }: { username: string; onLogout: () => void; loggingOut: boolean }) => {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+const iconButton =
+  "flex size-8 cursor-pointer items-center justify-center rounded-lg text-kumo-subtle outline-none transition-colors hover:bg-kumo-tint hover:text-kumo-default focus-visible:ring-2 focus-visible:ring-ring";
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
+// Lives inside Sidebar.Provider so the mobile button can open Kumo's sheet.
+const TopBar = ({ user, onLogout, loggingOut }: { user: UserMe; onLogout: () => void; loggingOut: boolean }) => {
+  const { setOpenMobile } = useSidebar();
   return (
-    <div ref={rootRef} className="relative hidden md:block">
-      <button
-        ref={triggerRef}
-        type="button"
-        title={username}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls="dashboard-user-menu"
-        onClick={() => setOpen((o) => !o)}
-        className="flex cursor-pointer items-center gap-3 py-1 pr-1 pl-3 outline-offset-4 hover:bg-neutral-900/5 focus-visible:outline-2 focus-visible:outline-neutral-900"
-      >
-        <span className="max-w-56 truncate font-display text-lg tracking-wide">{username}</span>
-        <Avatar username={username} className="size-11 text-lg" />
-        <ChevronDown aria-hidden className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-kumo-line px-4 sm:px-6">
+      <button type="button" aria-label="Open menu" onClick={() => setOpenMobile(true)} className={`-ml-1.5 md:hidden ${iconButton}`}>
+        <ListIcon aria-hidden className="size-5" />
       </button>
-
-      {open && (
-        <div
-          id="dashboard-user-menu"
-          role="menu"
-          aria-label="Account"
-          className="absolute top-full right-0 z-40 mt-2 w-52 border border-neutral-900/15 bg-white p-2 shadow-[4px_4px_0_0_rgb(23_23_23/0.15)]"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            autoFocus
-            disabled={loggingOut}
-            onClick={onLogout}
-            className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm outline-none hover:bg-[#FFDCC2] focus-visible:bg-[#FFDCC2] disabled:cursor-wait disabled:opacity-60"
-          >
-            <LogOut aria-hidden className="size-4" />
-            {loggingOut ? "Logging out…" : "Log out"}
-          </button>
-        </div>
-      )}
-    </div>
+      <Breadcrumbs />
+      <div className="ml-auto flex items-center gap-2">
+        <Link href={NEW_LINK_HREF} onClick={requestNewLink} className={buttonClass("primary", "sm", "mr-1")}>
+          <PlusIcon aria-hidden weight="bold" className="size-3.5" />
+          <span className="hidden sm:inline">Create link</span>
+          <span className="sr-only sm:hidden">Create link</span>
+        </Link>
+        <ThemeToggle />
+        <UserMenu username={user.username} email={user.email} onLogout={onLogout} loggingOut={loggingOut} />
+      </div>
+    </header>
   );
 };
 
-const DashboardShell = ({ username, children }: { username: string; children: ReactNode }) => {
+// Only rendered on the client after the auth check in (main)/layout.tsx, so reading storage up front is safe.
+const DashboardShell = ({ user, children }: { user: UserMe; children: ReactNode }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [defaultOpen] = useState(() => !readCollapsed());
   const [loggingOut, setLoggingOut] = useState(false);
-  const closeMenu = () => setMenuOpen(false);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const drawerRef = useRef<HTMLElement>(null);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -141,107 +77,23 @@ const DashboardShell = ({ username, children }: { username: string; children: Re
     router.replace("/login");
   };
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const menuButton = menuButtonRef.current;
-    drawerRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      menuButton?.focus();
-    };
-  }, [menuOpen]);
-
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#FAFAFA] text-neutral-900">
-      <header className="shrink-0" inert={menuOpen}>
-        <div className="flex h-16 items-center justify-between border-b border-neutral-900/15 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 outline-offset-4 focus-visible:outline-2 focus-visible:outline-neutral-900">
-            <Logo className="h-8 w-auto" />
-            <span className="font-display text-xl tracking-wide">puny url</span>
-          </Link>
-
-          <UserMenu username={username} onLogout={handleLogout} loggingOut={loggingOut} />
-
-          <Button
-            size="icon"
-            tone="#FFDCC2"
-            ref={menuButtonRef}
-            aria-label="Open menu"
-            aria-expanded={menuOpen}
-            aria-controls="dashboard-mobile-nav"
-            onClick={() => setMenuOpen(true)}
-            className="md:hidden"
-          >
-            <Menu className="size-5" />
-          </Button>
+    <UserProvider value={user}>
+      <Sidebar.Provider
+        defaultOpen={defaultOpen}
+        onOpenChange={saveOpen}
+        peekable
+        className="h-dvh min-h-0 overflow-hidden bg-kumo-recessed text-kumo-default [--sidebar-bg:var(--color-kumo-recessed)]"
+      >
+        <AppSidebar pathname={pathname} />
+        <div className="flex min-w-0 flex-1 flex-col bg-kumo-base md:m-2 md:rounded-xl md:ring md:ring-kumo-line">
+          <TopBar user={user} onLogout={handleLogout} loggingOut={loggingOut} />
+          <main className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-12">{children}</div>
+          </main>
         </div>
-      </header>
-
-      <div className={cn("fixed inset-0 z-50 md:hidden", !menuOpen && "pointer-events-none")} inert={!menuOpen}>
-        <div
-          aria-hidden
-          onClick={closeMenu}
-          className={cn(
-            "absolute inset-0 bg-neutral-900/40 transition-opacity duration-200 motion-reduce:transition-none",
-            menuOpen ? "opacity-100" : "opacity-0",
-          )}
-        />
-        <aside
-          id="dashboard-mobile-nav"
-          ref={drawerRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Dashboard menu"
-          tabIndex={-1}
-          className={cn(
-            "absolute inset-y-0 left-0 flex w-64 max-w-[85vw] flex-col border-r border-neutral-900/15 bg-[#FAFAFA] outline-none transition-transform duration-200 motion-reduce:transition-none",
-            menuOpen ? "translate-x-0" : "-translate-x-full",
-          )}
-        >
-          <div className="flex h-16 shrink-0 items-center justify-between border-b border-neutral-900/15 px-3">
-            <span className="flex items-center gap-2">
-              <Logo className="h-8 w-auto" />
-              <span className="font-display text-xl tracking-wide">puny url</span>
-            </span>
-            <Button size="icon" tone="#FFDCC2" aria-label="Close menu" onClick={closeMenu}>
-              <X className="size-5" />
-            </Button>
-          </div>
-          <nav aria-label="Dashboard mobile" className="min-h-0 flex-1 overflow-y-auto p-3">
-            <NavLinks pathname={pathname} onNavigate={closeMenu} className="flex flex-col gap-3" />
-          </nav>
-          <div className="flex shrink-0 items-center gap-3 border-t border-neutral-900/15 p-3">
-            <Avatar username={username} className="size-11 text-lg" />
-            <span className="min-w-0 flex-1 truncate font-display text-lg tracking-wide">{username}</span>
-            <Button
-              size="icon"
-              tone="#FFDCC2"
-              aria-label="Log out"
-              disabled={loggingOut}
-              onClick={handleLogout}
-            >
-              <LogOut className="size-5" />
-            </Button>
-          </div>
-        </aside>
-      </div>
-
-      <div className="flex min-h-0 flex-1" inert={menuOpen}>
-        <aside className="hidden w-64 shrink-0 border-r border-neutral-900/15 md:block">
-          <nav aria-label="Dashboard" className="p-3">
-            <NavLinks pathname={pathname} className="flex flex-col gap-3" />
-          </nav>
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Breadcrumbs />
-          <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
-        </div>
-      </div>
-    </div>
+      </Sidebar.Provider>
+    </UserProvider>
   );
 };
 

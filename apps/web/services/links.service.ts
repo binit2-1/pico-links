@@ -10,6 +10,12 @@ export const linksService = {
   },
   getAllLinks: (page: number, limit: number) =>
     apiRequest<ListLinksResponse>(`/api/v1/links?page=${page}&limit=${limit}`, { method: "GET" }),
+  // A null or blank name clears it.
+  renameLink: (code: string, name: string | null) =>
+    apiRequest<{ code: string; name: string | null }>(`/api/v1/links/${encodeURIComponent(code)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
   deleteLinks: (codes: string[]) =>
     apiRequest<{ deleted: number }>("/api/v1/links", {
       method: "DELETE",

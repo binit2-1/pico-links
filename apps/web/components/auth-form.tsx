@@ -1,22 +1,40 @@
 "use client"
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
+import { Input } from "@cloudflare/kumo/components/input";
 import Button from "@/components/ui/button";
+import { SITE_NAME } from "@/lib/site";
 import { authService } from "@/services/auth.service";
-
-const STATUS_COLORS = { idle: "#C8B6FF", error: "#FF6961", success: "#8BF2B3" };
-const STATUS_RESET_MS = 2000;
 
 type Mode = "login" | "register";
 type Status = "idle" | "loading" | "error" | "success";
 
 const COPY = {
-  login: { title: "Welcome back", submit: "Login", altText: "No account?", altLabel: "Register", altHref: "/register" },
-  register: { title: "Create account", submit: "Register", altText: "Have an account?", altLabel: "Login", altHref: "/login" },
+  login: {
+    title: "Welcome back.",
+    subtitle: `Log in to ${SITE_NAME}.`,
+    submit: "Log in",
+    altText: "Don't have an account?",
+    altLabel: "Sign up",
+    altHref: "/register",
+  },
+  register: {
+    title: "Create your account.",
+    subtitle: "It's free.",
+    submit: "Create account",
+    altText: "Already have an account?",
+    altLabel: "Log in",
+    altHref: "/login",
+  },
 };
+
+// Kumo's Input renders its own label (Field wrapper) when given `label`.
+const Field = ({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<typeof Input>) => (
+  <Input id={id} label={label} required size="lg" className="w-full" {...props} />
+);
 
 const AuthForm = ({ mode }: { mode: Mode }) => {
   const router = useRouter();
@@ -26,12 +44,6 @@ const AuthForm = ({ mode }: { mode: Mode }) => {
   const [password, setPassword] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (status !== "error") return;
-    const timer = setTimeout(() => setStatus("idle"), STATUS_RESET_MS);
-    return () => clearTimeout(timer);
-  }, [status]);
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -53,68 +65,59 @@ const AuthForm = ({ mode }: { mode: Mode }) => {
     }
   };
 
-  const statusColor = STATUS_COLORS[status === "loading" ? "idle" : status];
-  const inputClass =
-    "min-w-10 flex-1 bg-transparent text-xl text-neutral-900 outline-none placeholder:text-neutral-500 sm:text-2xl";
-  const rowClass = "flex items-end gap-3 border-b-2 border-dashed border-(--status) pb-2 transition-colors duration-300";
+  const busy = status === "loading" || status === "success";
 
   return (
-    <form
-      className="flex w-full max-w-xl flex-col gap-6"
-      style={{ "--status": statusColor } as React.CSSProperties}
-      onSubmit={handleSubmit}
-    >
-      <h1 className="font-display text-3xl tracking-wide text-neutral-900">{copy.title}</h1>
+    <form className="flex w-full flex-col" onSubmit={handleSubmit}>
+      <h1 className="text-3xl font-medium tracking-[-0.03em] text-kumo-default">
+        {copy.title} <span className="text-kumo-subtle">{copy.subtitle}</span>
+      </h1>
 
-      {mode === "register" && (
-        <div className={rowClass}>
-          <input
+      <div className="mt-10 flex flex-col gap-5">
+        {mode === "register" && (
+          <Field
+            id="username"
+            label="Username"
             type="text"
-            required
             autoComplete="username"
-            placeholder="Username"
-            aria-label="Username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className={inputClass}
           />
-        </div>
-      )}
-      <div className={rowClass}>
-        <input
+        )}
+        <Field
+          id="email"
+          label="Email"
           type="email"
-          required
           autoComplete="email"
-          placeholder="Email"
-          aria-label="Email"
+          placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={inputClass}
         />
-      </div>
-      <div className={rowClass}>
-        <input
+        <Field
+          id="password"
+          label="Password"
           type="password"
-          required
           autoComplete={mode === "login" ? "current-password" : "new-password"}
-          placeholder="Password"
-          aria-label="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className={inputClass}
         />
-        <Button type="submit" tone={statusColor} disabled={status === "loading"}>
-          <span className={status === "loading" ? "invisible" : undefined}>{copy.submit}</span>
-          {status === "loading" && <LoaderCircle className="absolute size-5 animate-spin" />}
-        </Button>
       </div>
 
-      <p role="status" className="min-h-5 text-sm text-red-700">
+      <p role="status" className="mt-4 min-h-5 text-sm text-kumo-danger">
         {status === "error" && error}
       </p>
-      <p className="text-sm text-neutral-600">
+
+      <Button type="submit" disabled={busy} className="mt-2 h-11 w-full">
+        <span className={busy ? "invisible" : undefined}>{copy.submit}</span>
+        {busy && <LoaderCircle aria-label="Submitting" className="absolute size-4 animate-spin" />}
+      </Button>
+
+      <p className="mt-8 text-center text-sm text-kumo-subtle">
         {copy.altText}{" "}
-        <Link href={copy.altHref} className="text-neutral-900 underline">
+        <Link
+          href={copy.altHref}
+          className="rounded-sm font-medium text-kumo-default underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
           {copy.altLabel}
         </Link>
       </p>

@@ -1,11 +1,12 @@
-const Loader = () => {
-  return (
-    <div className="flex-col gap-4 w-full flex items-center justify-center">
-      <div className="w-20 h-20 border-4 border-transparent text-[#FFD6FF] text-4xl animate-spin flex items-center justify-center border-t-[#FFD6FF] rounded-full">
-        <div className="w-16 h-16 border-4 border-transparent text-[#E7C6FF] text-2xl animate-spin flex items-center justify-center border-t-[#E7C6FF] rounded-full" />
-      </div>
+import { Logo } from "@/components/logo";
+
+const Loader = () => (
+  <div role="status" aria-label="Loading" className="flex flex-col items-center gap-5">
+    <Logo size={40} className="animate-pulse" />
+    <div className="h-0.5 w-24 overflow-hidden rounded-full bg-kumo-tint">
+      <div className="h-full w-1/3 animate-[loader_1.1s_ease-in-out_infinite] rounded-full bg-kumo-contrast" />
     </div>
-  );
-}
+  </div>
+);
 
 export default Loader;

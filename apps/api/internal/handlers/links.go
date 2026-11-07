@@ -86,6 +86,12 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	name, ok := services.NormalizeLinkName(req.Name)
+	if !ok {
+		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Name must be 80 characters or fewer", httpx.CodeValidationFailed, "name")
+		return
+	}
+
 	// a random 6 char code can collide with an existing one, so retry a few times
 	for attempt := 1; attempt <= maxCodeAttempts; attempt++ {
 		code, err := services.Shortener(codeLength)
@@ -95,7 +101,7 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		err = lh.links.Create(ctx, code, req.OriginalUrl, owner)
+		err = lh.links.Create(ctx, code, req.OriginalUrl, name, owner)
 
 		if err == nil {
 			log.Info("shorten: link created", "code", code, "attempt", attempt)
@@ -233,6 +239,7 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 			Code:        l.Code,
 			ShortURL:    appURL + l.Code,
 			OriginalURL: l.OriginalURL,
+			Name:        l.Name,
 			ClickCount:  clicks,
 			CreatedAt:   l.CreatedAt,
 		})
@@ -249,6 +256,47 @@ func (lh LinksHandler) GetAllLinks(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
+}
+
+// RenameLink sets or clears the name of one of the caller's links.
+func (lh LinksHandler) RenameLink(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	log := lh.logger.With("request_id", middleware.RequestID(ctx))
+	owner, ok := ownerFromContext(ctx)
+	if !ok {
+		log.Error("rename: no owner in context, route is missing the OWNER middleware")
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	code := r.PathValue("code")
+
+	var req RenameLinkRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		log.Warn("rename: malformed request body", "err", err)
+		httpx.Error(w, http.StatusBadRequest, "Invalid request body", httpx.CodeMalformedJSON)
+		return
+	}
+
+	name, ok := services.NormalizeLinkName(req.Name)
+	if !ok {
+		httpx.ValidationError(w, http.StatusUnprocessableEntity, "Name must be 80 characters or fewer", httpx.CodeValidationFailed, "name")
+		return
+	}
+
+	err := lh.links.RenameByOwner(ctx, owner, code, name)
+	if errors.Is(err, repository.ErrNotFound) {
+		httpx.Error(w, http.StatusNotFound, "link not found", httpx.CodeNotFound)
+		return
+	}
+	if err != nil {
+		log.Error("rename: update failed", "code", code, "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	log.Info("rename: link renamed", "code", code, "named", name != nil)
+	httpx.Success(w, http.StatusOK, "Link renamed", RenameLinkResponse{Code: code, Name: name})
 }
 
 func (lh LinksHandler) DeleteLinks(w http.ResponseWriter, r *http.Request) {

@@ -3,11 +3,10 @@
 import { Fragment } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight } from "lucide-react";
 
 const LABELS: Record<string, string> = {
   dashboard: "Dashboard",
-  generate: "Generate",
+  generate: "Links",
 };
 
 const toLabel = (segment: string) =>
@@ -18,18 +17,15 @@ const Breadcrumbs = () => {
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean);
 
-  const crumbs = [
-    { href: "/", label: "Home" },
-    ...segments.map((segment, i) => ({
-      href: "/" + segments.slice(0, i + 1).join("/"),
-      label: toLabel(segment),
-    })),
-  ];
+  const crumbs = segments.map((segment, i) => ({
+    href: "/" + segments.slice(0, i + 1).join("/"),
+    label: toLabel(segment),
+  }));
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: crumbs.map(({ href, label }, i) => ({
+    itemListElement: [{ href: "/", label: "Home" }, ...crumbs].map(({ href, label }, i) => ({
       "@type": "ListItem",
       position: i + 1,
       name: label,
@@ -38,26 +34,26 @@ const Breadcrumbs = () => {
   };
 
   return (
-    <nav aria-label="Breadcrumb" className="border-b border-neutral-900/15 px-4 sm:px-6">
-      <ol className="flex h-11 items-center gap-2 overflow-x-auto text-sm whitespace-nowrap">
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="flex items-center gap-1.5 overflow-x-auto text-[13px] whitespace-nowrap">
         {crumbs.map(({ href, label }, i) => {
           const last = i === crumbs.length - 1;
           return (
             <Fragment key={href}>
               {i > 0 && (
-                <li aria-hidden role="presentation" className="text-neutral-400">
-                  <ChevronRight className="size-4" />
+                <li aria-hidden role="presentation" className="text-kumo-inactive">
+                  /
                 </li>
               )}
               <li>
                 {last ? (
-                  <span aria-current="page" className="font-display tracking-wide text-neutral-900 uppercase">
+                  <span aria-current="page" className="font-medium text-kumo-default">
                     {label}
                   </span>
                 ) : (
                   <Link
                     href={href}
-                    className="text-neutral-600 outline-offset-4 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-neutral-900"
+                    className="rounded-sm text-kumo-subtle outline-none transition-colors hover:text-kumo-default focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {label}
                   </Link>

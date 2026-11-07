@@ -1,9 +1,14 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import NumberFlow from "@number-flow/react";
 import type { FormEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, Copy, CornerDownRight, Link2, LoaderCircle, Search, Trash2 } from "lucide-react";
+import { Check, Copy, CornerDownRight, Link2, LoaderCircle, Pencil, Trash2 } from "lucide-react";
+import { Input } from "@cloudflare/kumo/components/input";
+import { Pagination as KumoPagination } from "@cloudflare/kumo/components/pagination";
+import PageHeader, { cardClass } from "@/components/dashboard/page-header";
 import Button from "@/components/ui/button";
+import { NEW_LINK_EVENT } from "@/lib/new-link";
 import { isValidUrl } from "@/lib/url-validation";
 import { cn } from "@/lib/utils";
 import { linksService } from "@/services/links.service";
@@ -11,25 +16,27 @@ import type { LinkResponse as Link, Pagination } from "@/types/links";
 
 const COPIED_RESET_MS = 2000;
 const PAGE_SIZE = 5;
-const TONES = { primary: "#B9EBD8", copy: "#BBD0FF", neutral: "#F1F1F1", danger: "#FF6961" };
 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-const panelClass = "border border-neutral-900/15 bg-white";
-const eyebrowClass = "text-xs tracking-widest text-neutral-600 uppercase";
+const stripProtocol = (url: string) => url.replace(/^https?:\/\//, "");
+
+const NAME_MAX = 80;
+
+const checkboxClass = "size-4 shrink-0 cursor-pointer rounded accent-kumo-brand";
 
 const CopyButton = ({ copied, label, onCopy, children }: { copied: boolean; label: string; onCopy: () => void; children?: React.ReactNode }) => (
   <Button
-    size={children ? "default" : "icon"}
-    tone={TONES.copy}
+    variant={children ? "secondary" : "ghost"}
+    size={children ? "sm" : "icon-sm"}
     onClick={onCopy}
     aria-label={`Copy ${label}`}
     title={copied ? "Copied" : "Copy link"}
   >
-    {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+    {copied ? <Check className="size-3.5 text-kumo-success" /> : <Copy className="size-3.5" />}
     {children && (copied ? "Copied" : children)}
   </Button>
 );
@@ -41,6 +48,7 @@ const LinkWorkspace = () => {
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: PAGE_SIZE, total: 0, total_pages: 1 });
 
   const [url, setUrl] = useState("");
+  const [name, setName] = useState("");
   const [shortening, setShortening] = useState(false);
   const [shortenError, setShortenError] = useState("");
   const [latest, setLatest] = useState<Link | null>(null);
@@ -51,6 +59,22 @@ const LinkWorkspace = () => {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  // Inline rename: the code being edited and its draft name.
+  const [editing, setEditing] = useState<{ code: string; draft: string } | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // "Create link" in the sidebar and top bar lands here; focus the input so the user can paste right away.
+  useEffect(() => {
+    const focusInput = () => {
+      inputRef.current?.focus();
+      inputRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    if (window.location.hash === "#new") focusInput();
+    window.addEventListener(NEW_LINK_EVENT, focusInput);
+    return () => window.removeEventListener(NEW_LINK_EVENT, focusInput);
+  }, []);
 
   const loadLinks = async (targetPage = page) => {
     setLoading(true);
@@ -75,13 +99,16 @@ const LinkWorkspace = () => {
   const filteredLinks = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return links;
-    return links.filter((l) => l.short_url.toLowerCase().includes(q) || l.original_url.toLowerCase().includes(q));
+    return links.filter(
+      (l) =>
+        l.short_url.toLowerCase().includes(q) ||
+        l.original_url.toLowerCase().includes(q) ||
+        (l.name ?? "").toLowerCase().includes(q),
+    );
   }, [links, query]);
 
   // Paging is server-side; search only filters the page currently loaded.
-  const totalPages = Math.max(1, pagination.total_pages);
   const currentPage = pagination.page;
-  const pageStart = (currentPage - 1) * pagination.limit;
   const visibleLinks = filteredLinks;
 
   // Only act on rows the user can see, so a search or page change can't hide what a bulk delete removes.
@@ -98,10 +125,12 @@ const LinkWorkspace = () => {
     setShortening(true);
     setShortenError("");
     try {
-      const created = await linksService.shortenLink({ original_url: url });
-      const link: Link = { ...created, original_url: url, click_count: 0, created_at: new Date().toISOString() };
+      const trimmedName = name.trim() || null;
+      const created = await linksService.shortenLink({ original_url: url, name: trimmedName });
+      const link: Link = { ...created, original_url: url, name: trimmedName, click_count: 0, created_at: new Date().toISOString() };
       setLatest(link);
       setUrl("");
+      setName("");
       setSelected(new Set());
       await loadLinks(1);
     } catch (err) {
@@ -132,6 +161,27 @@ const LinkWorkspace = () => {
     loadLinks(next);
   };
 
+  const startRename = (link: Link) => {
+    setRenameError("");
+    setEditing({ code: link.code, draft: link.name ?? "" });
+  };
+
+  const saveRename = async () => {
+    if (!editing) return;
+    setRenaming(true);
+    setRenameError("");
+    try {
+      const { name: saved } = await linksService.renameLink(editing.code, editing.draft.trim() || null);
+      setLinks((prev) => prev.map((l) => (l.code === editing.code ? { ...l, name: saved } : l)));
+      setLatest((prev) => (prev && prev.code === editing.code ? { ...prev, name: saved } : prev));
+      setEditing(null);
+    } catch (err) {
+      setRenameError(errorMessage(err, "Failed to rename link"));
+    } finally {
+      setRenaming(false);
+    }
+  };
+
   const deleteCodes = async (codes: string[]) => {
     if (codes.length === 0) return;
     setDeleting(true);
@@ -152,45 +202,56 @@ const LinkWorkspace = () => {
   };
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6">
-      <header>
-        <h1 className="font-display text-3xl sm:text-4xl">Generate</h1>
-        <p className="mt-1 text-neutral-600">Shorten a long URL and manage every link you&apos;ve made.</p>
-      </header>
+    <>
+      <PageHeader title="Links" />
 
-      <section aria-labelledby="new-link-heading" className={cn(panelClass, "p-4 sm:p-6")}>
-        <h2 id="new-link-heading" className="font-display text-xl">New short link</h2>
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start">
+      <section id="new" aria-labelledby="new-link-heading" className={cn(cardClass, "scroll-mt-24 p-6")}>
+        <h2 id="new-link-heading" className="text-sm font-medium text-kumo-default">New short link</h2>
+        <p className="mt-1 text-[13px] text-kumo-subtle">Paste a long URL and we&apos;ll give you a short one.</p>
+        <form onSubmit={handleSubmit} noValidate className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-start">
           <div className="min-w-0 flex-1">
-            <label htmlFor="long-url" className="sr-only">Long URL</label>
-            <input
+            <Input
+              ref={inputRef}
+              aria-label="Long URL"
               id="long-url"
               type="text"
-              required
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
               placeholder="https://example.com/a/very/long/url"
               value={url}
+              variant={shortenError ? "error" : "default"}
               aria-invalid={shortenError !== ""}
               aria-describedby="long-url-error"
               onChange={(e) => {
                 setUrl(e.target.value);
                 setShortenError("");
               }}
-              className="h-10 w-full border-b-2 border-dashed border-neutral-400 bg-transparent text-lg outline-none transition-colors placeholder:text-neutral-400 focus:border-neutral-900 aria-invalid:border-red-600"
+              className="w-full"
             />
-            <p id="long-url-error" role="alert" className="mt-1 text-sm text-red-700 empty:hidden">{shortenError}</p>
+            <p id="long-url-error" role="alert" className="mt-1.5 text-xs text-kumo-danger empty:hidden">{shortenError}</p>
           </div>
-          <Button type="submit" tone={TONES.primary} disabled={shortening}>
+          <Input
+            aria-label="Name (optional)"
+            placeholder="Name (optional)"
+            maxLength={NAME_MAX}
+            autoComplete="off"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full sm:w-48"
+          />
+          <Button type="submit" disabled={shortening}>
             <span className={shortening ? "invisible" : undefined}>Shorten</span>
-            {shortening && <LoaderCircle className="absolute size-5 animate-spin" />}
+            {shortening && <LoaderCircle aria-label="Shortening" className="absolute size-4 animate-spin" />}
           </Button>
         </form>
 
         {latest && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 bg-[#B9EBD8]/40 p-3 animate-in fade-in slide-in-from-top-1">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-kumo-success-tint px-4 py-3 ring ring-kumo-success/25 animate-in fade-in slide-in-from-top-1">
             <div className="max-w-full min-w-0">
-              <p className={eyebrowClass}>Your short link is ready</p>
-              <a href={latest.short_url} target="_blank" rel="noreferrer" className="mt-1 block truncate font-display text-lg hover:underline">
-                {latest.short_url}
+              <p className="text-xs text-kumo-success">{latest.name ? `“${latest.name}” is ready` : "Your short link is ready"}</p>
+              <a href={latest.short_url} target="_blank" rel="noreferrer" className="mt-0.5 block truncate font-medium text-kumo-default hover:underline">
+                {stripProtocol(latest.short_url)}
               </a>
             </div>
             <CopyButton copied={copiedCode === latest.code} label={latest.short_url} onCopy={() => copyLink(latest)}>
@@ -200,87 +261,85 @@ const LinkWorkspace = () => {
         )}
       </section>
 
-      <section aria-labelledby="your-links-heading" className={cn(panelClass, "min-w-0")}>
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
-          <h2 id="your-links-heading" className="font-display text-xl">Your links</h2>
-          <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
-            <label className="flex h-10 w-full min-w-0 items-center gap-2 border border-neutral-900/15 px-2 focus-within:border-neutral-900">
-              <Search aria-hidden className="size-4 shrink-0 text-neutral-500" />
-              <span className="sr-only">Search links</span>
-              <input
-                type="search"
-                placeholder="Search"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                }}
-                className="w-full min-w-0 bg-transparent text-base outline-none sm:w-48 sm:text-sm"
-              />
-            </label>
-          </div>
+      <section aria-labelledby="your-links-heading" className={cn(cardClass, "mt-8 min-w-0 overflow-hidden")}>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+          <h2 id="your-links-heading" className="text-sm font-medium text-kumo-default">
+            Your links
+            <span className="ml-2 font-normal text-kumo-inactive tabular-nums"><NumberFlow value={pagination.total} /></span>
+          </h2>
+          <Input
+            type="search"
+            size="sm"
+            aria-label="Search links"
+            placeholder="Search this page"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="w-full sm:w-60"
+          />
         </div>
 
-        {deleteError && <p role="alert" className="px-4 pb-3 text-sm text-red-700 sm:px-6">{deleteError}</p>}
+        {deleteError && <p role="alert" className="px-6 pb-3 text-sm text-kumo-danger">{deleteError}</p>}
 
         {loading && (
-          <div aria-label="Loading links" className="flex flex-col gap-3 border-t border-neutral-900/15 p-4 sm:px-6">
-            {[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse bg-neutral-100" />)}
+          <div aria-label="Loading links" className="flex flex-col gap-2 border-t border-kumo-line p-6">
+            {[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-md bg-kumo-tint" />)}
           </div>
         )}
 
         {!loading && loadError && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-900/15 p-4 sm:px-6">
-            <p role="alert" className="text-sm text-red-700">{loadError}</p>
-            <Button tone={TONES.neutral} onClick={() => loadLinks()}>Retry</Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-kumo-line px-6 py-4">
+            <p role="alert" className="text-sm text-kumo-danger">{loadError}</p>
+            <Button variant="secondary" size="sm" onClick={() => loadLinks()}>Retry</Button>
           </div>
         )}
 
         {!loading && !loadError && links.length === 0 && (
-          <div className="flex flex-col items-center gap-2 border-t border-neutral-900/15 px-4 py-16 text-center">
-            <Link2 aria-hidden className="size-8 text-neutral-400" />
-            <p className="font-display text-lg">No links yet</p>
-            <p className="text-sm text-neutral-600">Shorten your first URL above and it will appear here.</p>
+          <div className="flex flex-col items-center gap-2 border-t border-kumo-line px-6 py-16 text-center">
+            <Link2 aria-hidden className="size-6 text-kumo-inactive" />
+            <p className="text-sm font-medium text-kumo-default">No links yet</p>
+            <p className="text-[13px] text-kumo-subtle">Shorten your first URL above and it will appear here.</p>
           </div>
         )}
 
         {!loading && !loadError && links.length > 0 && (
           <>
-            <div className="flex min-h-14 items-center gap-3 border-y border-neutral-900/15 bg-neutral-50 px-4 sm:px-6">
+            <div className="flex min-h-10 items-center gap-4 border-y border-kumo-line bg-kumo-recessed/60 px-6 text-xs text-kumo-subtle">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleAll}
                 aria-label="Select all links"
-                className="size-5 shrink-0 sm:size-4 cursor-pointer accent-neutral-900"
+                className={checkboxClass}
               />
               {selectedVisible.length > 0 ? (
-                <div className="flex flex-1 items-center justify-between gap-3">
-                  <span className="text-sm font-medium">{selectedVisible.length} selected</span>
-                  <Button tone={TONES.danger} onClick={() => deleteCodes(selectedVisible)} disabled={deleting}>
-                    <Trash2 className="size-4" />
+                <div className="flex flex-1 items-center justify-between gap-3 py-1">
+                  <span className="font-medium text-kumo-default">{selectedVisible.length} selected</span>
+                  <Button variant="danger" size="sm" onClick={() => deleteCodes(selectedVisible)} disabled={deleting}>
+                    <Trash2 className="size-3.5" />
                     Delete
                   </Button>
                 </div>
               ) : (
-                <div className={cn(eyebrowClass, "flex flex-1 items-center gap-3")}>
+                <div className="flex flex-1 items-center gap-4">
                   <span className="flex-1 lg:hidden">Select all</span>
                   <span className="hidden flex-1 lg:block">Link</span>
+                  <span className="hidden w-16 text-right lg:block">Clicks</span>
                   <span className="hidden w-28 lg:block">Created</span>
-                  <span className="hidden w-[5.5rem] lg:block" aria-hidden />
+                  <span className="hidden w-[6.75rem] lg:block" aria-hidden />
                 </div>
               )}
             </div>
 
             {visibleLinks.length === 0 ? (
-              <p className="px-4 py-10 text-center text-sm text-neutral-600">No links match &ldquo;{query}&rdquo;.</p>
+              <p className="px-6 py-10 text-center text-sm text-kumo-subtle">No links match &ldquo;{query}&rdquo;.</p>
             ) : (
-              <ul className="divide-y divide-neutral-900/10">
+              <ul className="divide-y divide-kumo-line">
                 {visibleLinks.map((link) => (
                   <li
                     key={link.code}
                     className={cn(
-                      "flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors sm:px-6 lg:flex-nowrap",
-                      selected.has(link.code) ? "bg-[#BBD0FF]/25" : "hover:bg-neutral-50",
+                      "flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-3 transition-colors lg:flex-nowrap",
+                      selected.has(link.code) ? "bg-kumo-tint" : "hover:bg-kumo-recessed/60",
                     )}
                   >
                     <input
@@ -288,79 +347,101 @@ const LinkWorkspace = () => {
                       checked={selected.has(link.code)}
                       onChange={() => toggleOne(link.code)}
                       aria-label={`Select ${link.short_url}`}
-                      className="size-5 shrink-0 sm:size-4 cursor-pointer accent-neutral-900"
+                      className={checkboxClass}
                     />
-                    <div className="min-w-0 flex-1 basis-[calc(100%-2rem)] sm:basis-[calc(100%-1.75rem)] lg:basis-0">
+                    <div className="min-w-0 flex-1 basis-[calc(100%-2rem)] lg:basis-0">
+                      {editing?.code === link.code ? (
+                        <form
+                          className="flex items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            saveRename();
+                          }}
+                        >
+                          <Input
+                            size="sm"
+                            autoFocus
+                            aria-label={`Name for ${link.short_url}`}
+                            placeholder="Name this link"
+                            maxLength={NAME_MAX}
+                            value={editing.draft}
+                            onChange={(e) => setEditing({ code: link.code, draft: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") setEditing(null);
+                            }}
+                            className="w-full max-w-64"
+                          />
+                          <Button type="submit" size="sm" disabled={renaming}>Save</Button>
+                          <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>Cancel</Button>
+                        </form>
+                      ) : link.name ? (
+                        <p className="truncate text-sm font-medium text-kumo-default">{link.name}</p>
+                      ) : null}
+                      {editing?.code === link.code && renameError && (
+                        <p role="alert" className="mt-1 text-xs text-kumo-danger">{renameError}</p>
+                      )}
                       <a
                         href={link.short_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="block truncate font-medium hover:underline"
+                        className={cn(
+                          "block truncate hover:underline",
+                          link.name || editing?.code === link.code
+                            ? "mt-0.5 text-[13px] text-kumo-default"
+                            : "text-sm font-medium text-kumo-default",
+                        )}
                       >
-                        {link.short_url}
+                        {stripProtocol(link.short_url)}
                       </a>
-                      <p className="mt-0.5 flex items-center gap-1 text-sm text-neutral-500" title={link.original_url}>
-                        <CornerDownRight aria-hidden className="size-3.5 shrink-0" />
-                        <span className="truncate">{link.original_url}</span>
+                      <p className="mt-0.5 flex items-center gap-1 text-[13px] text-kumo-subtle" title={link.original_url}>
+                        <CornerDownRight aria-hidden className="size-3 shrink-0 text-kumo-inactive" />
+                        <span className="truncate">{stripProtocol(link.original_url)}</span>
                       </p>
                     </div>
-                    <span className="ml-8 flex-1 text-sm text-neutral-600 sm:ml-7 lg:ml-0 lg:w-28 lg:flex-none lg:shrink-0">{formatDate(link.created_at)}</span>
-                    <div className="flex shrink-0 gap-2">
+                    <span className="ml-8 text-[13px] text-kumo-default tabular-nums lg:ml-0 lg:w-16 lg:text-right">
+                      {link.click_count.toLocaleString()}
+                      <span className="text-kumo-subtle lg:hidden"> clicks</span>
+                    </span>
+                    <span className="flex-1 text-[13px] text-kumo-subtle lg:w-28 lg:flex-none lg:shrink-0">{formatDate(link.created_at)}</span>
+                    <div className="flex shrink-0 gap-1">
                       <Button
-                        size="icon"
-                        tone={TONES.neutral}
-                        onClick={() => deleteCodes([link.code])}
-                        disabled={deleting}
-                        aria-label={`Delete ${link.short_url}`}
-                        title="Delete link"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => startRename(link)}
+                        aria-label={link.name ? `Rename ${link.name}` : `Name ${link.short_url}`}
+                        title={link.name ? "Rename" : "Add a name"}
                       >
-                        <Trash2 className="size-4 text-red-700" />
+                        <Pencil className="size-3.5" />
                       </Button>
                       <CopyButton
                         copied={copiedCode === link.code}
                         label={link.short_url}
                         onCopy={() => copyLink(link)}
                       />
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => deleteCodes([link.code])}
+                        disabled={deleting}
+                        aria-label={`Delete ${link.short_url}`}
+                        title="Delete link"
+                        className="hover:bg-kumo-danger-tint hover:text-kumo-danger"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
                     </div>
                   </li>
                 ))}
               </ul>
             )}
 
-            {totalPages > 1 && (
-              <nav aria-label="Links pagination" className="flex items-center justify-between gap-3 border-t border-neutral-900/15 px-4 py-3 sm:px-6">
-                <p className="text-sm text-neutral-600">
-                  {pageStart + 1}–{pageStart + links.length} of {pagination.total}
-                </p>
-                <div className="flex items-center gap-3">
-                  <Button
-                    size="icon"
-                    tone={TONES.neutral}
-                    onClick={() => goToPage(currentPage - 1)}
-                    disabled={currentPage === 1}
-                    aria-label="Previous page"
-                    className="disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <ChevronLeft className="size-4" />
-                  </Button>
-                  <span className="text-sm tabular-nums">Page {currentPage} of {totalPages}</span>
-                  <Button
-                    size="icon"
-                    tone={TONES.neutral}
-                    onClick={() => goToPage(currentPage + 1)}
-                    disabled={currentPage === totalPages}
-                    aria-label="Next page"
-                    className="disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <ChevronRight className="size-4" />
-                  </Button>
-                </div>
-              </nav>
-            )}
+            <div className="border-t border-kumo-line px-6 py-3">
+              <KumoPagination page={currentPage} setPage={goToPage} perPage={pagination.limit} totalCount={pagination.total} />
+            </div>
           </>
         )}
       </section>
-    </div>
+    </>
   );
 };
 

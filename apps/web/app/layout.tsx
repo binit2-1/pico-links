@@ -1,15 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { DynaPuff, Geist_Mono, Instrument_Sans } from "next/font/google";
+import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const instrumentSans = Instrument_Sans({
   variable: "--font-instrument-sans",
-  subsets: ["latin"],
-});
-
-const dynaPuff = DynaPuff({
-  variable: "--font-dynapuff",
   subsets: ["latin"],
 });
 
@@ -23,7 +18,7 @@ export const metadata: Metadata = {
   title: { default: `${SITE_NAME} - Free URL shortener`, template: `%s | ${SITE_NAME}` },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  keywords: ["url shortener", "link shortener", "short link", "shorten url", "puny url"],
+  keywords: ["url shortener", "link shortener", "short link", "shorten url", "picolinks", "pico links"],
   authors: [{ name: "binit2-1", url: "https://github.com/binit2-1" }],
   alternates: { canonical: "/" },
   robots: { index: true, follow: true },
@@ -43,7 +38,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#C8B6FF",
+  themeColor: "#ffffff",
 };
 
 const jsonLd = {
@@ -61,9 +56,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${instrumentSans.variable} ${dynaPuff.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${instrumentSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-normal">
+      <body className="min-h-full flex flex-col bg-background font-normal text-foreground">
         {children}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       </body>

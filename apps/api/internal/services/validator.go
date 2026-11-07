@@ -4,6 +4,7 @@ import (
 	"net/mail"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
 func ValidateUrl(originalUrl string) bool {
@@ -17,6 +18,23 @@ func ValidateUrl(originalUrl string) bool {
 	}
 
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+
+const MaxLinkNameLength = 80
+
+func NormalizeLinkName(name *string) (normalized *string, ok bool) {
+	if name == nil {
+		return nil, true
+	}
+	trimmed := strings.TrimSpace(*name)
+	if trimmed == "" {
+		return nil, true
+	}
+	if utf8.RuneCountInString(trimmed) > MaxLinkNameLength {
+		return nil, false
+	}
+	return &trimmed, true
 }
 
 func ValidateRegister(username, email, password string) bool {

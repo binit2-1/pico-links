@@ -1,53 +1,54 @@
-import type { ComponentProps, CSSProperties } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-const SIZES = {
-  default: "h-10 px-5 font-display text-sm tracking-wide uppercase",
-  icon: "size-10",
+const VARIANTS = {
+  primary: "btn-brand",
+  secondary: "bg-kumo-base text-kumo-default ring ring-kumo-line hover:bg-kumo-tint",
+  ghost: "text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default",
+  danger: "bg-kumo-base text-kumo-danger ring ring-kumo-line hover:ring-kumo-danger/30",
 };
 
+const SIZES = {
+  sm: "h-8 gap-1.5 px-3 text-[13px]",
+  default: "h-10 gap-2 px-4 text-sm",
+  icon: "size-9",
+  "icon-sm": "size-8",
+};
+
+export type ButtonVariant = keyof typeof VARIANTS;
+
 type BaseProps = {
-  tone?: string;
+  variant?: ButtonVariant;
   size?: keyof typeof SIZES;
 };
 
 type ButtonProps = BaseProps & (({ href?: undefined } & ComponentProps<"button">) | ({ href: string } & ComponentProps<"a">));
 
-const Button = ({ tone = "#BBD0FF", size = "default", className, style, children, ...props }: ButtonProps) => {
-  const rootClass = cn(
-    "group relative inline-flex shrink-0 cursor-pointer pb-1.5 outline-offset-2 focus-visible:outline-2 focus-visible:outline-neutral-900 disabled:cursor-wait",
+export const buttonClass = (variant: ButtonVariant = "primary", size: keyof typeof SIZES = "default", className?: string) =>
+  cn(
+    "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg font-medium whitespace-nowrap outline-none transition-colors duration-150",
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+    "[&_svg]:shrink-0",
+    VARIANTS[variant],
+    SIZES[size],
     className,
   );
-  const rootStyle = { "--depth": "6px", "--tone": tone, ...style } as CSSProperties;
-  const content = (
-    <>
-      <span
-        aria-hidden
-        className="absolute inset-x-0 top-(--depth) bottom-0 bg-[color-mix(in_srgb,var(--tone),black_16%)]"
-      />
-      <span
-        className={cn(
-          "relative flex flex-1 items-center justify-center gap-2 bg-(--tone) text-neutral-900 transition-[translate] duration-75 group-active:translate-y-(--depth) group-disabled:translate-y-(--depth)",
-          SIZES[size],
-        )}
-      >
-        {children}
-      </span>
-    </>
-  );
+
+const Button = ({ variant = "primary", size = "default", className, children, ...props }: ButtonProps) => {
+  const classes = buttonClass(variant, size, className);
 
   if (props.href !== undefined) {
     return (
-      <a className={rootClass} style={rootStyle} {...(props as ComponentProps<"a">)}>
-        {content}
+      <a className={classes} {...(props as ComponentProps<"a">)}>
+        {children}
       </a>
     );
   }
 
   const { type = "button", ...rest } = props as ComponentProps<"button">;
   return (
-    <button type={type} className={rootClass} style={rootStyle} {...rest}>
-      {content}
+    <button type={type} className={classes} {...rest}>
+      {children}
     </button>
   );
 };
