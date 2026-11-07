@@ -4,9 +4,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
-	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
-	"github.com/binit2-1/punyurl/apps/api/internal/repository"
+	"github.com/binit2-1/pico-links/apps/api/internal/httpx"
+	"github.com/binit2-1/pico-links/apps/api/internal/middleware"
+	"github.com/binit2-1/pico-links/apps/api/internal/repository"
 )
 
 type StatsHandler struct {

@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/cache"
-	"github.com/binit2-1/punyurl/apps/api/internal/config"
-	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
-	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
-	"github.com/binit2-1/punyurl/apps/api/internal/repository"
-	"github.com/binit2-1/punyurl/apps/api/internal/services"
+	"github.com/binit2-1/pico-links/apps/api/internal/cache"
+	"github.com/binit2-1/pico-links/apps/api/internal/config"
+	"github.com/binit2-1/pico-links/apps/api/internal/httpx"
+	"github.com/binit2-1/pico-links/apps/api/internal/middleware"
+	"github.com/binit2-1/pico-links/apps/api/internal/repository"
+	"github.com/binit2-1/pico-links/apps/api/internal/services"
 )
 
 const (

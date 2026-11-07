@@ -1,4 +1,4 @@
-module github.com/binit2-1/punyurl/apps/api
+module github.com/binit2-1/pico-links/apps/api
 
 go 1.26.2
 

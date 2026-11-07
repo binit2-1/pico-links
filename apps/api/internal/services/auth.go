@@ -3,7 +3,7 @@ package services
 import (
 	"net/http"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/config"
+	"github.com/binit2-1/pico-links/apps/api/internal/config"
 	"golang.org/x/crypto/bcrypt"
 )
 

@@ -8,13 +8,13 @@ import (
 
 	"github.com/go-redis/redis_rate/v10"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/cache"
-	"github.com/binit2-1/punyurl/apps/api/internal/config"
-	"github.com/binit2-1/punyurl/apps/api/internal/db"
-	"github.com/binit2-1/punyurl/apps/api/internal/handlers"
-	"github.com/binit2-1/punyurl/apps/api/internal/logger"
-	"github.com/binit2-1/punyurl/apps/api/internal/middleware"
-	"github.com/binit2-1/punyurl/apps/api/internal/repository"
+	"github.com/binit2-1/pico-links/apps/api/internal/cache"
+	"github.com/binit2-1/pico-links/apps/api/internal/config"
+	"github.com/binit2-1/pico-links/apps/api/internal/db"
+	"github.com/binit2-1/pico-links/apps/api/internal/handlers"
+	"github.com/binit2-1/pico-links/apps/api/internal/logger"
+	"github.com/binit2-1/pico-links/apps/api/internal/middleware"
+	"github.com/binit2-1/pico-links/apps/api/internal/repository"
 )
 
 func main() {

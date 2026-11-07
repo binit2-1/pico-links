@@ -1,11 +1,18 @@
 package cache
 
-// Layout: punyurl:<kind>:<id>
+// Layout: picolinks:<kind>:<id>
 //
-//	punyurl:link:<code>                  cached original URL
-//	punyurl:clicks:<code>                cached click counter
-//	punyurl:ratelimit:<name>:<caller>    rate limit state (redis_rate stores it as "rate:" + this key)
-const keyPrefix = "punyurl:"
+//	picolinks:link:<code>                  cached original URL
+//	picolinks:clicks:<code>                cached click counter
+//	picolinks:ratelimit:<name>:<caller>    rate limit state (redis_rate stores it as "rate:" + this key)
+const keyPrefix = "picolinks:"
+
+// legacyKeyPrefix is the prefix used before the app was renamed from Puny URL.
+// Click counters can hold clicks that never reached Postgres, so they are carried
+// over to the new prefix the first time they are read or incremented (see
+// links.go). Cached URLs and rate-limit state are disposable and simply refill.
+// Once no "punyurl:clicks:*" keys remain in any Redis, this can be deleted.
+const legacyKeyPrefix = "punyurl:"
 
 func linkKey(code string) string {
 	return keyPrefix + "link:" + code
@@ -13,6 +20,14 @@ func linkKey(code string) string {
 
 func clickKey(code string) string {
 	return keyPrefix + "clicks:" + code
+}
+
+func legacyLinkKey(code string) string {
+	return legacyKeyPrefix + "link:" + code
+}
+
+func legacyClickKey(code string) string {
+	return legacyKeyPrefix + "clicks:" + code
 }
 
 func rateLimitKey(name, id string) string {

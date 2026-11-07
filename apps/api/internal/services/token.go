@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/config"
+	"github.com/binit2-1/pico-links/apps/api/internal/config"
 	"github.com/golang-jwt/jwt/v5"
 )
 

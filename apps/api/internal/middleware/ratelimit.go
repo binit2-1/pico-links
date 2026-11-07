@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/cache"
-	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
+	"github.com/binit2-1/pico-links/apps/api/internal/cache"
+	"github.com/binit2-1/pico-links/apps/api/internal/httpx"
 )
 
 // RateLimit must run after OWNER so the user ID (if any) is in the context.

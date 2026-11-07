@@ -1,8 +1,8 @@
 {
-  "name": "puny-url",
+  "name": "picolinks",
   "private": true,
   "scripts": {
-    "db:exec" : "docker exec -it puny-url-postgres-1 psql -U punyurl -d punyurl",
+    "db:exec" : "docker exec -it picolinks-postgres-1 psql -U picolinks -d picolinks",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "lint": "turbo run lint",

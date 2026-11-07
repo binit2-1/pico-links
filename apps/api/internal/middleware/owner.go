@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/services"
+	"github.com/binit2-1/pico-links/apps/api/internal/services"
 	"github.com/google/uuid"
 )
 

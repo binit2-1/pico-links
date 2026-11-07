@@ -3,7 +3,7 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/binit2-1/punyurl/apps/api/internal/httpx"
+	"github.com/binit2-1/pico-links/apps/api/internal/httpx"
 )
 
 func Health(w http.ResponseWriter, r *http.Request) {
