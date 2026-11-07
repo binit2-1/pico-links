@@ -1,8 +1,7 @@
 {
-  // This is the Cloudflare Worker's identity, not just a label: changing it deploys a
-  // separate new Worker without this one's domains or API_URL. Rename the Worker in the
-  // Cloudflare dashboard first, then update this to match.
-  "name": "puny-url",
+  // The Cloudflare Worker's identity: deploying under a new name creates a separate Worker,
+  // which needs its own API_URL variable and custom domain.
+  "name": "pico-links",
   "main": "apps/web/worker/index.js",
   "compatibility_date": "2026-10-13",
   // API_URL (the Go API's public address) is set in the dashboard under
