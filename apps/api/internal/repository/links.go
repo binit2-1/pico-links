@@ -56,6 +56,16 @@ func (r *LinkRepo) Create(ctx context.Context, code, originalURL string, name *s
 	return err
 }
 
+// Resolve returns the original URL for a code without counting a click.
+func (r *LinkRepo) Resolve(ctx context.Context, code string) (string, error) {
+	var url string
+	err := r.db.QueryRowContext(ctx, `SELECT original_url FROM links WHERE code = $1`, code).Scan(&url)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return url, err
+}
+
 // ResolveAndCount returns the original URL for a code and adds one click.
 func (r *LinkRepo) ResolveAndCount(ctx context.Context, code string) (string, error) {
 	var url string

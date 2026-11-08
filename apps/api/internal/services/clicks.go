@@ -73,7 +73,7 @@ func (cr *ClickRecorder) event(r *http.Request, code, clientIP string, now time.
 		Country:     country(r.Header.Get("CF-IPCountry")),
 		Browser:     nonEmpty(ua.Name),
 		OS:          nonEmpty(ua.OS),
-		IsBot:       ua.Bot || rawUA == "",
+		IsBot:       IsLinkPreview(r),
 		VisitorHash: cr.visitorHash(clientIP, rawUA, now),
 	}
 
