@@ -239,7 +239,14 @@ func seed(ctx context.Context, db *sql.DB) error {
 		if err := insertEvents(ctx, tx, code, events); err != nil {
 			return fmt.Errorf("insert clicks for %q: %w", l.name, err)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE links SET click_count = $2 WHERE code = $1`, code, len(events)); err != nil {
+		humans := 0
+		for _, e := range events {
+			if !e.visitor.profile.bot {
+				humans++
+			}
+		}
+		// bots get redirected but never counted, same as the API
+		if _, err := tx.ExecContext(ctx, `UPDATE links SET click_count = $2 WHERE code = $1`, code, humans); err != nil {
 			return err
 		}
 

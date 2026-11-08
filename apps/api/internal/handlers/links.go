@@ -139,14 +139,20 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := lh.logger.With("request_id", middleware.RequestID(ctx))
 	code := r.PathValue("code")
+	// preview bots, crawlers and prefetches get the redirect but aren't counted
+	preview := services.IsLinkPreview(r)
 
 	original_url, err := lh.cache.Get(ctx, code)
 	if err != nil {
 		if !errors.Is(err, cache.ErrCacheMiss) {
 			log.Warn("redirect: cache get failed", "code", code, "err", err)
 		}
-		// look the link up and count the click in one atomic statement
-		original_url, err = lh.links.ResolveAndCount(ctx, code)
+		if preview {
+			original_url, err = lh.links.Resolve(ctx, code)
+		} else {
+			// look the link up and count the click in one atomic statement
+			original_url, err = lh.links.ResolveAndCount(ctx, code)
+		}
 
 		if errors.Is(err, repository.ErrNotFound) {
 			log.Info("redirect: code not found", "code", code)
@@ -165,9 +171,10 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err = lh.cache.IncrementClick(ctx, code)
-	if err != nil {
-		log.Warn("failed to increment click count", "err", err)
+	if !preview {
+		if err := lh.cache.IncrementClick(ctx, code); err != nil {
+			log.Warn("failed to increment click count", "err", err)
+		}
 	}
 
 	// one row per visit for the analytics charts; queued, so the redirect never waits
