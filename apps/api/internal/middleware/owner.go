@@ -5,12 +5,19 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/binit2-1/pico-links/apps/api/internal/httpx"
 	"github.com/binit2-1/pico-links/apps/api/internal/services"
 	"github.com/google/uuid"
 )
 
-// OWNER resolves who is making the request. It never rejects: a valid access
-// token makes the caller a user, anything else makes them a guest (a guest_token
+// SessionActive reports whether a refresh token hash belongs to a live session. Set in
+// main; when nil, a refresh_token cookie is ignored and the caller is a guest.
+var SessionActive func(ctx context.Context, refreshHash string) (bool, error)
+
+// OWNER resolves who is making the request. A valid access token makes the caller a
+// user. A signed-in user whose access token expired (the cookie lives 15 minutes) but
+// whose refresh token is still live gets a 401, so the client refreshes and retries
+// instead of being served an empty guest view. Anyone else is a guest (a guest_token
 // cookie is minted if the caller doesn't have a valid one).
 func OWNER(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,7 +32,21 @@ func OWNER(next http.Handler) http.Handler {
 				return
 			}
 			// expired tokens are routine (15 min lifetime), so not a warning
-			log.Debug("owner: access token rejected, falling back to guest", "err", err)
+			log.Debug("owner: access token rejected", "err", err)
+		}
+
+		if c, err := r.Cookie("refresh_token"); err == nil && c.Value != "" && SessionActive != nil {
+			active, err := SessionActive(r.Context(), services.HashRefreshToken(c.Value))
+			if err != nil {
+				log.Error("owner: session lookup failed", "err", err)
+				httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+				return
+			}
+			if active {
+				httpx.Error(w, http.StatusUnauthorized, "Session expired, refresh the access token", httpx.CodeInvalidToken)
+				return
+			}
+			// revoked or expired session: carry on as a guest
 		}
 
 		// guest: reuse a valid cookie, otherwise mint a new one

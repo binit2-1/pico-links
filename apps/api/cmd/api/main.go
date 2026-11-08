@@ -45,6 +45,7 @@ func main() {
 	linkRepo := repository.NewLinkRepo(db)
 	userRepo := repository.NewUserRepo(db)
 	sessionRepo := repository.NewSessionRepo(db)
+	middleware.SessionActive = sessionRepo.Active
 	statsRepo := repository.NewStatsRepo(db)
 
 	//caches

@@ -1,5 +1,20 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080"
 
+// A 401 from these means wrong credentials or no session, not an expired access token.
+const NO_REFRESH = ["/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/refresh"]
+
+// Refreshing rotates the refresh token, so concurrent 401s must share one refresh: a
+// second refresh would present the token the first one just replaced and fail.
+let refreshing: Promise<boolean> | null = null
+
+const refreshSession = () =>
+    (refreshing ??= fetch(`${API_URL}/api/v1/auth/refresh`, { method: "POST", credentials: "include" })
+        .then((r) => r.ok)
+        .catch(() => false)
+        .finally(() => {
+            refreshing = null
+        }))
+
 export async function apiRequest<T>(
     path: string,
     options: RequestInit = {},
@@ -14,20 +29,11 @@ export async function apiRequest<T>(
         }
     })
 
-    
-    if (response.status === 401 && !path.includes("/auth/refresh" ) && !retried ) {
-        const r = await fetch(`${API_URL}/api/v1/auth/refresh`, { 
-            method: "POST", 
-            credentials: "include" 
-        })
-
-        if (r.ok) {
-            return apiRequest<T>(
-                path,
-                options,
-                true
-            )
-        }
+    if (response.status === 401 && !retried && !NO_REFRESH.includes(path)) {
+        // Retry once even if this refresh failed: another tab may have rotated the token
+        // and already stored a new access cookie, and a dead session is served as a guest.
+        await refreshSession()
+        return apiRequest<T>(path, options, true)
     }
 
     if (!response.ok) {
