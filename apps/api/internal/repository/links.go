@@ -66,21 +66,8 @@ func (r *LinkRepo) Resolve(ctx context.Context, code string) (string, error) {
 	return url, err
 }
 
-// ResolveAndCount returns the original URL for a code and adds one click.
-func (r *LinkRepo) ResolveAndCount(ctx context.Context, code string) (string, error) {
-	var url string
-	err := r.db.QueryRowContext(ctx,
-		`UPDATE links SET click_count = click_count + 1 WHERE code = $1 RETURNING original_url`,
-		code,
-	).Scan(&url)
-
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	return url, err
-}
-
-// ListByOwner returns one page of the owner's links, newest first.
+// ListByOwner returns one page of the owner's links, newest first, with each link's
+// human click total counted from click_events.
 func (r *LinkRepo) ListByOwner(ctx context.Context, o Owner, page, limit int) ([]*Link, error) {
 	col, id := o.filter()
 	if col == "" {
@@ -90,8 +77,10 @@ func (r *LinkRepo) ListByOwner(ctx context.Context, o Owner, page, limit int) ([
 	offset := (page - 1) * limit
 
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT code, original_url, name, click_count, created_at
-		 FROM links WHERE `+col+` = $1 ORDER BY created_at DESC
+		`SELECT l.code, l.original_url, l.name,
+		        (SELECT COUNT(*) FROM click_events c WHERE c.link_code = l.code AND NOT c.is_bot),
+		        l.created_at
+		 FROM links l WHERE l.`+col+` = $1 ORDER BY l.created_at DESC
 		 LIMIT $2 OFFSET $3`,
 		id,
 		limit,
@@ -152,7 +141,6 @@ func (r *LinkRepo) DeleteByOwner(ctx context.Context, o Owner, codes []string) (
 	return res.RowsAffected()
 }
 
-
 func (r *LinkRepo) RenameByOwner(ctx context.Context, o Owner, code string, name *string) error {
 	col, id := o.filter()
 	if col == "" {
@@ -178,12 +166,13 @@ func (r *LinkRepo) RenameByOwner(ctx context.Context, o Owner, code string, name
 func (r *LinkRepo) TotalClicks(ctx context.Context, userID string) (int64, error) {
 	var total int64
 	err := r.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(click_count), 0) FROM links WHERE user_id = $1`,
+		`SELECT COUNT(*) FROM click_events c
+		   JOIN links l ON l.code = c.link_code
+		  WHERE l.user_id = $1 AND NOT c.is_bot`,
 		userID,
 	).Scan(&total)
 	return total, err
 }
-
 
 func (r *LinkRepo) ClaimGuestLinks(ctx context.Context, userID, anonID string) (int64, error) {
 	res, err := r.db.ExecContext(ctx,

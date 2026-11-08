@@ -147,17 +147,24 @@ func (s StatsHandler) LinkStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// the key includes the owner and is only written after OwnsLink passed
+	// the key includes the owner and is only written after OwnsLink passed; it also
+	// includes the link's version, which every new click bumps
 	ownerID := ownerKey(owner)
 	period := rangeName + ":" + strconv.Itoa(offset)
-	var resp LinkStatsResponse
-	err = s.cache.Get(ctx, ownerID, code, period, tz, &resp)
-	if err == nil {
-		httpx.Success(w, http.StatusOK, "Stats fetched", resp)
-		return
+	version, versionErr := s.cache.Version(ctx, code)
+	if versionErr != nil {
+		log.Warn("link stats: cache version failed", "code", code, "err", versionErr)
 	}
-	if !errors.Is(err, cache.ErrCacheMiss) {
-		log.Warn("link stats: cache get failed", "code", code, "err", err)
+	var resp LinkStatsResponse
+	if versionErr == nil {
+		err = s.cache.Get(ctx, ownerID, code, version, period, tz, &resp)
+		if err == nil {
+			httpx.Success(w, http.StatusOK, "Stats fetched", resp)
+			return
+		}
+		if !errors.Is(err, cache.ErrCacheMiss) {
+			log.Warn("link stats: cache get failed", "code", code, "err", err)
+		}
 	}
 
 	if err := s.stats.OwnsLink(ctx, code, owner); err != nil {
@@ -178,8 +185,11 @@ func (s StatsHandler) LinkStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.cache.Set(ctx, ownerID, code, period, tz, resp); err != nil {
-		log.Warn("link stats: cache set failed", "code", code, "err", err)
+	// without a known version a cached copy could never be invalidated, so skip it
+	if versionErr == nil {
+		if err := s.cache.Set(ctx, ownerID, code, version, period, tz, resp); err != nil {
+			log.Warn("link stats: cache set failed", "code", code, "err", err)
+		}
 	}
 
 	httpx.Success(w, http.StatusOK, "Stats fetched", resp)

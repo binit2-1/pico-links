@@ -26,6 +26,8 @@ import type { LinkStats, StatsRange } from "@/types/stats"
 const PICKER_LIMIT = 100
 const TRACKED_KEY = "tracked-link"
 const RANGE_KEY = "stats-range"
+// Stats for the current period are polled so new clicks show up without a reload.
+const LIVE_REFRESH_MS = 15_000
 
 const stripProtocol = (url: string) => url.replace(/^https?:\/\//, "")
 
@@ -77,6 +79,8 @@ export default function DashboardPage() {
   const [tz] = useState(timeZone)
   // tagged with its request so a stale response never shows under a new link or period
   const [statsResult, setStatsResult] = useState<{ key: string; stats: LinkStats | null; error: boolean } | null>(null)
+  // bumped to refetch the same stats in the background
+  const [refreshTick, setRefreshTick] = useState(0)
 
   useEffect(() => {
     linksService.getAllLinks(1, PICKER_LIMIT)
@@ -102,12 +106,28 @@ export default function DashboardPage() {
       .then((stats) => !cancelled && setStatsResult({ key: statsKey, stats, error: false }))
       .catch((error) => {
         console.error("failed to fetch link stats", error)
-        if (!cancelled) setStatsResult({ key: statsKey, stats: null, error: true })
+        // a failed background refresh keeps the numbers already on screen
+        if (!cancelled) setStatsResult((prev) => (prev?.key === statsKey && prev.stats ? prev : { key: statsKey, stats: null, error: true }))
       })
     return () => {
       cancelled = true
     }
-  }, [tracked, range, offset, tz, statsKey])
+  }, [tracked, range, offset, tz, statsKey, refreshTick])
+
+  // Only the current period can change. Refresh it on an interval while the tab is
+  // visible, and right away when the tab becomes visible again.
+  useEffect(() => {
+    if (offset !== 0) return
+    const refresh = () => {
+      if (document.visibilityState === "visible") setRefreshTick((t) => t + 1)
+    }
+    const timer = window.setInterval(refresh, LIVE_REFRESH_MS)
+    document.addEventListener("visibilitychange", refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", refresh)
+    }
+  }, [offset])
 
   const result = statsResult?.key === statsKey ? statsResult : null
   // While another period of the same link loads, keep showing the last one, dimmed,

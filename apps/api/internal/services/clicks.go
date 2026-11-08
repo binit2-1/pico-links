@@ -21,21 +21,24 @@ const (
 	clickInsertTimeout = 5 * time.Second
 )
 
-// ClickRecorder inserts click events off the request path. Events still buffered are
-// lost if the process dies; links.click_count remains the exact total.
+// ClickRecorder inserts click events off the request path. click_events is the only
+// record of clicks; events still buffered are lost if the process dies.
 type ClickRecorder struct {
 	ch     chan repository.ClickEvent
 	stats  *repository.StatsRepo
 	secret []byte
 	logger *slog.Logger
+	// called after a human click is stored, so cached stats for the link go stale
+	onStored func(ctx context.Context, code string) error
 }
 
-func NewClickRecorder(stats *repository.StatsRepo, secret string, logger *slog.Logger) *ClickRecorder {
+func NewClickRecorder(stats *repository.StatsRepo, secret string, onStored func(ctx context.Context, code string) error, logger *slog.Logger) *ClickRecorder {
 	cr := &ClickRecorder{
-		ch:     make(chan repository.ClickEvent, clickBufferSize),
-		stats:  stats,
-		secret: []byte(secret),
-		logger: logger,
+		ch:       make(chan repository.ClickEvent, clickBufferSize),
+		stats:    stats,
+		secret:   []byte(secret),
+		logger:   logger,
+		onStored: onStored,
 	}
 	go cr.run()
 	return cr
@@ -57,6 +60,10 @@ func (cr *ClickRecorder) run() {
 		ctx, cancel := context.WithTimeout(context.Background(), clickInsertTimeout)
 		if err := cr.stats.InsertClick(ctx, e); err != nil {
 			cr.logger.Error("click recorder: insert failed", "code", e.LinkCode, "err", err)
+		} else if !e.IsBot && cr.onStored != nil {
+			if err := cr.onStored(ctx, e.LinkCode); err != nil {
+				cr.logger.Warn("click recorder: stats invalidation failed", "code", e.LinkCode, "err", err)
+			}
 		}
 		cancel()
 	}
