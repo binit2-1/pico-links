@@ -61,6 +61,7 @@ func main() {
 
 	//health
 	mux.HandleFunc("GET /api/v1/healthz", handlers.Health)
+	mux.HandleFunc("GET /api/v1/ping", handlers.Ping)
 
 	//auth
 	mux.HandleFunc("POST /api/v1/auth/register", middleware.RateLimit(registerLimiter, a.RegisterUser))
