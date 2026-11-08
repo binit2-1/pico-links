@@ -23,6 +23,17 @@ func (r *SessionRepo) Create(ctx context.Context, userID, refreshHash string, ex
 	return err
 }
 
+// Active reports whether a refresh token belongs to a live session (not revoked or expired).
+func (r *SessionRepo) Active(ctx context.Context, refreshHash string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM sessions
+		                 WHERE refresh_token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW())`,
+		refreshHash,
+	).Scan(&ok)
+	return ok, err
+}
+
 // Rotate swaps the old refresh token hash for a new one and returns the session's user id.
 // It is a single statement, so two requests can't both use the same old token.
 // Returns ErrNotFound if the token is unknown, revoked or expired.

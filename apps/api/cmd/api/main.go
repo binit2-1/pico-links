@@ -45,6 +45,7 @@ func main() {
 	linkRepo := repository.NewLinkRepo(db)
 	userRepo := repository.NewUserRepo(db)
 	sessionRepo := repository.NewSessionRepo(db)
+	middleware.SessionActive = sessionRepo.Active
 	statsRepo := repository.NewStatsRepo(db)
 
 	//caches
@@ -55,7 +56,7 @@ func main() {
 	registerLimiter := cache.NewRateLimiter(client, redis_rate.PerHour(5), "register")
 
 	// the JWT secret keys the daily visitor hash; it never leaves the server
-	clicks := services.NewClickRecorder(statsRepo, cfg.JwtSecret, logger)
+	clicks := services.NewClickRecorder(statsRepo, cfg.JwtSecret, statsCache.Bump, logger)
 
 	lh := handlers.NewLinksHandler(linkRepo, linkCache, clicks, logger)
 	a := handlers.NewAuthHandler(userRepo, sessionRepo, linkRepo, logger)

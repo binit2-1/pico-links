@@ -24,4 +24,3 @@ func AnonymousID(ctx context.Context) string {
 	id, _ := ctx.Value(anonymousIDKey).(string)
 	return id
 }
-

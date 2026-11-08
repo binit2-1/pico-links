@@ -16,6 +16,7 @@ type successPayload struct {
 
 func Success(w http.ResponseWriter, status int, message string, data any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(successEnvelop{Success: successPayload{
 		Message: message,

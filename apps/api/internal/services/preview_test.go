@@ -7,22 +7,22 @@ import (
 
 func TestIsLinkPreview(t *testing.T) {
 	previews := map[string]string{
-		"slack":     "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
-		"discord":   "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
-		"whatsapp":  "WhatsApp/2.23.20.0 A",
-		"telegram":  "TelegramBot (like TwitterBot)",
-		"x":         "Twitterbot/1.0",
-		"facebook":  "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-		"imessage":  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
-		"linkedin":  "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)",
-		"teams":     "Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5",
-		"bluesky":   "Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)",
-		"mastodon":  "http.rb/5.1.1 (Mastodon/4.2.1; +https://mastodon.social/)",
-		"google":    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
-		"curl":      "curl/8.5.0",
-		"go":        "Go-http-client/2.0",
-		"empty":     "",
-		"headless":  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/130.0.0.0 Safari/537.36",
+		"slack":    "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+		"discord":  "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+		"whatsapp": "WhatsApp/2.23.20.0 A",
+		"telegram": "TelegramBot (like TwitterBot)",
+		"x":        "Twitterbot/1.0",
+		"facebook": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+		"imessage": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
+		"linkedin": "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)",
+		"teams":    "Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5",
+		"bluesky":  "Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)",
+		"mastodon": "http.rb/5.1.1 (Mastodon/4.2.1; +https://mastodon.social/)",
+		"google":   "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+		"curl":     "curl/8.5.0",
+		"go":       "Go-http-client/2.0",
+		"empty":    "",
+		"headless": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/130.0.0.0 Safari/537.36",
 	}
 	for name, ua := range previews {
 		r := httptest.NewRequest("GET", "/abc123", nil)
