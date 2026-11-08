@@ -2,25 +2,30 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import NumberFlow from "@number-flow/react"
 import { Check, Copy, Link2 } from "lucide-react"
 import { LayerCard } from "@cloudflare/kumo/components/layer-card"
 import { Combobox } from "@cloudflare/kumo/components/combobox"
-import { CalendarBlankIcon, ChartLineUpIcon, CursorClickIcon, PlusIcon } from "@phosphor-icons/react/dist/ssr"
+import { ArrowRightIcon, PlusIcon } from "@phosphor-icons/react/dist/ssr"
+import BreakdownPanel from "@/components/dashboard/breakdown-panel"
+import ClicksChart from "@/components/dashboard/clicks-chart"
+import KpiStrip from "@/components/dashboard/kpi-strip"
 import PageHeader from "@/components/dashboard/page-header"
+import Skeleton from "@/components/dashboard/skeleton"
+import PeriodPicker, { periodLabel, RANGES } from "@/components/dashboard/period-picker"
+import TrafficHeatmap from "@/components/dashboard/traffic-heatmap"
+import WorldMap from "@/components/dashboard/world-map"
 import Button, { buttonClass } from "@/components/ui/button"
 import { NEW_LINK_HREF } from "@/lib/new-link"
 import { cn } from "@/lib/utils"
 import { linksService } from "@/services/links.service"
+import { statService } from "@/services/stats.service"
 import type { LinkResponse } from "@/types/links"
+import type { LinkStats, StatsRange } from "@/types/stats"
 
 // The API caps a page at 100; the picker lists the newest 100 links.
 const PICKER_LIMIT = 100
 const TRACKED_KEY = "tracked-link"
-const DAY_MS = 24 * 60 * 60 * 1000
-
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+const RANGE_KEY = "stats-range"
 
 const stripProtocol = (url: string) => url.replace(/^https?:\/\//, "")
 
@@ -33,70 +38,45 @@ const toPickerItem = (l: LinkResponse): PickerItem => ({
   shortUrl: stripProtocol(l.short_url),
 })
 
-const readTracked = () => {
+const read = (key: string) => {
   try {
-    return localStorage.getItem(TRACKED_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-const saveTracked = (code: string) => {
+const save = (key: string, value: string) => {
   try {
-    localStorage.setItem(TRACKED_KEY, code)
+    localStorage.setItem(key, value)
   } catch {
-    // storage blocked; the selection still applies for this visit
+    // storage blocked; the choice still applies for this visit
   }
 }
 
-// KPI tile in the style of dash.cloudflare.com: a labelled header strip over the figure.
-// The figure rolls to each new value; it stays dimmed while nothing is loaded.
-const KpiCard = ({
-  label,
-  icon: Icon,
-  value,
-  hint,
-  decimals = 0,
-}: {
-  label: string
-  icon: typeof CursorClickIcon
-  value: number | null
-  hint: string
-  decimals?: number
-}) => (
-  <LayerCard aria-label={label} aria-busy={value === null}>
-    <LayerCard.Secondary className="flex items-center justify-between">
-      <h2 className="text-[13px] font-medium">{label}</h2>
-      <Icon aria-hidden className="size-4 text-kumo-inactive" />
-    </LayerCard.Secondary>
-    <LayerCard.Primary>
-      <p
-        className={cn(
-          "text-3xl font-semibold tracking-[-0.03em] text-kumo-default tabular-nums transition-opacity duration-300",
-          value === null && "opacity-25",
-        )}
-      >
-        <NumberFlow value={value ?? 0} format={{ maximumFractionDigits: decimals, minimumFractionDigits: decimals }} />
-      </p>
-      <p className="mt-1 text-xs text-kumo-subtle">{hint}</p>
-    </LayerCard.Primary>
-  </LayerCard>
-)
+const readRange = (): StatsRange => {
+  const v = read(RANGE_KEY)
+  return RANGES.some((r) => r.value === v) ? (v as StatsRange) : "7d"
+}
 
-const DetailRow = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr] sm:gap-4">
-    <dt className="text-[13px] text-kumo-subtle">{label}</dt>
-    <dd className="min-w-0 text-sm text-kumo-default">{children}</dd>
-  </div>
-)
+const timeZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+  } catch {
+    return "UTC"
+  }
+}
 
 export default function DashboardPage() {
   const [links, setLinks] = useState<LinkResponse[] | null>(null)
   const [loadError, setLoadError] = useState(false)
-  const [trackedCode, setTrackedCode] = useState<string | null>(readTracked)
+  const [trackedCode, setTrackedCode] = useState<string | null>(() => read(TRACKED_KEY))
   const [copied, setCopied] = useState(false)
-  // Captured once so "days live" stays stable across re-renders.
-  const [now] = useState(() => Date.now())
+  const [range, setRange] = useState<StatsRange>(readRange)
+  const [offset, setOffset] = useState(0)
+  const [tz] = useState(timeZone)
+  // tagged with its request so a stale response never shows under a new link or period
+  const [statsResult, setStatsResult] = useState<{ key: string; stats: LinkStats | null; error: boolean } | null>(null)
 
   useEffect(() => {
     linksService.getAllLinks(1, PICKER_LIMIT)
@@ -113,17 +93,39 @@ export default function DashboardPage() {
     [links, trackedCode],
   )
 
+  const statsKey = tracked ? `${tracked.code}:${range}:${offset}` : null
+
+  useEffect(() => {
+    if (!tracked || !statsKey) return
+    let cancelled = false
+    statService.linkStats(tracked.code, range, offset, tz)
+      .then((stats) => !cancelled && setStatsResult({ key: statsKey, stats, error: false }))
+      .catch((error) => {
+        console.error("failed to fetch link stats", error)
+        if (!cancelled) setStatsResult({ key: statsKey, stats: null, error: true })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tracked, range, offset, tz, statsKey])
+
+  const result = statsResult?.key === statsKey ? statsResult : null
+  // While another period of the same link loads, keep showing the last one, dimmed,
+  // instead of dropping every panel back to skeletons.
+  const previousForLink = !result && tracked && statsResult?.key.startsWith(`${tracked.code}:`) ? statsResult.stats : null
+  const stats = result?.stats ?? previousForLink
+  const refreshing = !result && previousForLink !== null
+  const statsError = result?.error ?? false
+
   const pickerItems = useMemo(() => (links ?? []).map(toPickerItem), [links])
   const trackedItem = useMemo(() => (tracked ? toPickerItem(tracked) : null), [tracked])
-
-  const daysLive = tracked ? Math.max(1, Math.ceil((now - new Date(tracked.created_at).getTime()) / DAY_MS)) : null
-  const clicks = tracked?.click_count ?? null
-  const perDay = clicks !== null && daysLive !== null ? clicks / daysLive : null
+  const linkNames = useMemo(() => new Map(pickerItems.map((i) => [i.value, i.label])), [pickerItems])
 
   const selectLink = (code: string | null) => {
     if (!code) return
     setTrackedCode(code)
-    saveTracked(code)
+    setOffset(0)
+    save(TRACKED_KEY, code)
   }
 
   const copyTracked = async () => {
@@ -201,49 +203,83 @@ export default function DashboardPage() {
         </Combobox>
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard label="Clicks" icon={CursorClickIcon} value={clicks} hint="Total visits to this link" />
-        <KpiCard label="Clicks per day" icon={ChartLineUpIcon} value={perDay} decimals={1} hint="Average since it was created" />
-        <KpiCard label="Days live" icon={CalendarBlankIcon} value={daysLive} hint={tracked ? `Since ${formatDate(tracked.created_at)}` : "Since it was created"} />
+      <div className="-mt-6 mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {tracked ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-kumo-subtle">
+            <a href={tracked.short_url} target="_blank" rel="noreferrer" className="font-medium text-kumo-default hover:underline">
+              {stripProtocol(tracked.short_url)}
+            </a>
+            <Button variant="ghost" size="icon-sm" className="-ml-1 size-6" onClick={copyTracked} aria-label={`Copy ${tracked.short_url}`} title={copied ? "Copied" : "Copy link"}>
+              {copied ? <Check className="size-3.5 text-kumo-success" /> : <Copy className="size-3.5" />}
+            </Button>
+            <ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
+            <a href={tracked.original_url} target="_blank" rel="noreferrer" title={tracked.original_url} className="max-w-72 truncate hover:text-kumo-default hover:underline">
+              {stripProtocol(tracked.original_url)}
+            </a>
+          </div>
+        ) : (
+          <div className="w-80"><Skeleton width={100} className="h-4" /></div>
+        )}
+        <PeriodPicker
+          range={range}
+          offset={offset}
+          label={stats && offset > 0 ? periodLabel(stats.from, stats.to, stats.bucket === "hour") : null}
+          onRangeChange={(r) => {
+            setRange(r)
+            setOffset(0)
+            save(RANGE_KEY, r)
+          }}
+          onOffsetChange={setOffset}
+        />
       </div>
 
-      <LayerCard className="mt-8">
-        <LayerCard.Secondary className="flex items-center justify-between">
-          <h2 className="text-[13px] font-medium">Link details</h2>
-          <Link href="/dashboard/generate" className="rounded-sm text-[13px] text-kumo-subtle outline-none transition-colors hover:text-kumo-default focus-visible:ring-2 focus-visible:ring-ring">
-            Manage links
-          </Link>
-        </LayerCard.Secondary>
-        <LayerCard.Primary>
-          {tracked === null ? (
-            <div aria-label="Loading link" className="flex flex-col gap-3 py-2">
-              {[0, 1, 2].map((i) => <div key={i} className="h-6 animate-pulse rounded-md bg-kumo-tint" />)}
-            </div>
-          ) : (
-            <dl className="divide-y divide-kumo-line">
-              <DetailRow label="Name">
-                {tracked.name ?? <span className="text-kumo-inactive">No name — add one from Manage links</span>}
-              </DetailRow>
-              <DetailRow label="Short link">
-                <span className="flex items-center gap-2">
-                  <a href={tracked.short_url} target="_blank" rel="noreferrer" className="truncate font-medium hover:underline">
-                    {stripProtocol(tracked.short_url)}
-                  </a>
-                  <Button variant="ghost" size="icon-sm" onClick={copyTracked} aria-label={`Copy ${tracked.short_url}`} title={copied ? "Copied" : "Copy link"}>
-                    {copied ? <Check className="size-3.5 text-kumo-success" /> : <Copy className="size-3.5" />}
-                  </Button>
-                </span>
-              </DetailRow>
-              <DetailRow label="Destination">
-                <a href={tracked.original_url} target="_blank" rel="noreferrer" title={tracked.original_url} className="block truncate text-kumo-subtle hover:text-kumo-default hover:underline">
-                  {tracked.original_url}
-                </a>
-              </DetailRow>
-              <DetailRow label="Created">{formatDate(tracked.created_at)}</DetailRow>
-            </dl>
-          )}
-        </LayerCard.Primary>
-      </LayerCard>
+      {statsError && (
+        <p role="alert" className="mb-4 text-sm text-kumo-danger">Couldn&apos;t load traffic for this link. Refresh to try again.</p>
+      )}
+
+      <div aria-busy={refreshing} className={cn("transition-opacity duration-150", refreshing && "opacity-60")}>
+        <KpiStrip current={stats?.current ?? null} previous={stats?.previous ?? null} />
+
+        <LayerCard className="mt-4">
+          <LayerCard.Primary>
+            <ClicksChart stats={statsError ? null : stats} />
+          </LayerCard.Primary>
+        </LayerCard>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <BreakdownPanel
+            title="Links"
+            tabs={[{ value: "links", label: "Links", kind: "link", rows: stats?.top_links ?? null }]}
+            rowLabel={(r) => linkNames.get(r.label) ?? r.label}
+            activeRow={tracked?.code}
+            onRowClick={(r) => selectLink(r.label)}
+          />
+          <BreakdownPanel
+            title="Sources"
+            tabs={[
+              { value: "referrers", label: "Referrers", kind: "referrer", rows: stats?.referrers ?? null },
+              { value: "channels", label: "Channels", kind: "channel", rows: stats?.channels ?? null },
+            ]}
+          />
+          <BreakdownPanel
+            title="Environment"
+            tabs={[
+              { value: "browsers", label: "Browsers", kind: "browser", rows: stats?.browsers ?? null },
+              { value: "os", label: "OS", kind: "os", rows: stats?.os ?? null },
+              { value: "devices", label: "Devices", kind: "device", rows: stats?.devices ?? null },
+            ]}
+          />
+          <BreakdownPanel
+            title="Location"
+            tabs={[{ value: "countries", label: "Countries", kind: "country", rows: stats?.countries ?? null }]}
+          />
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[2fr_1fr]">
+          <WorldMap countries={stats?.countries ?? null} />
+          <TrafficHeatmap heatmap={stats?.heatmap ?? null} />
+        </div>
+      </div>
     </>
   )
 }

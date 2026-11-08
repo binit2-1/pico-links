@@ -5,6 +5,7 @@ package cache
 //	picolinks:link:<code>                  cached original URL
 //	picolinks:clicks:<code>                cached click counter
 //	picolinks:ratelimit:<name>:<caller>    rate limit state (redis_rate stores it as "rate:" + this key)
+//	picolinks:stats:<owner>:<code>:<range>:<tz>  cached stats response (short TTL)
 const keyPrefix = "picolinks:"
 
 // legacyKeyPrefix is the prefix used before the app was renamed from Puny URL.
@@ -32,4 +33,10 @@ func legacyClickKey(code string) string {
 
 func rateLimitKey(name, id string) string {
 	return keyPrefix + "ratelimit:" + name + ":" + id
+}
+
+// owner is "u:<user id>" or "a:<anonymous id>" so a cached response is only ever
+// served to the owner it was built for.
+func statsKey(owner, code, rng, tz string) string {
+	return keyPrefix + "stats:" + owner + ":" + code + ":" + rng + ":" + tz
 }

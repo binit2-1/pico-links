@@ -33,13 +33,15 @@ type Links struct {
 type LinksHandler struct {
 	links  *repository.LinkRepo
 	cache  *cache.LinkCache
+	clicks *services.ClickRecorder
 	logger *slog.Logger
 }
 
-func NewLinksHandler(links *repository.LinkRepo, cache *cache.LinkCache, logger *slog.Logger) *LinksHandler {
+func NewLinksHandler(links *repository.LinkRepo, cache *cache.LinkCache, clicks *services.ClickRecorder, logger *slog.Logger) *LinksHandler {
 	return &LinksHandler{
 		links:  links,
 		cache:  cache,
+		clicks: clicks,
 		logger: logger,
 	}
 }
@@ -167,6 +169,9 @@ func (lh LinksHandler) RedirectLink(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Warn("failed to increment click count", "err", err)
 	}
+
+	// one row per visit for the analytics charts; queued, so the redirect never waits
+	lh.clicks.Record(r, code, middleware.ClientIP(r))
 
 	log.Debug("redirect: redirecting", "code", code)
 	http.Redirect(w, r, original_url, http.StatusFound)

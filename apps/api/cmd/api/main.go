@@ -15,6 +15,7 @@ import (
 	"github.com/binit2-1/pico-links/apps/api/internal/logger"
 	"github.com/binit2-1/pico-links/apps/api/internal/middleware"
 	"github.com/binit2-1/pico-links/apps/api/internal/repository"
+	"github.com/binit2-1/pico-links/apps/api/internal/services"
 )
 
 func main() {
@@ -44,16 +45,21 @@ func main() {
 	linkRepo := repository.NewLinkRepo(db)
 	userRepo := repository.NewUserRepo(db)
 	sessionRepo := repository.NewSessionRepo(db)
+	statsRepo := repository.NewStatsRepo(db)
 
 	//caches
 	linkCache := cache.NewLinkCache(client)
+	statsCache := cache.NewStatsCache(client)
 	shortenLimiter := cache.NewRateLimiter(client, redis_rate.PerMinute(10), "shorten")
 	loginLimiter := cache.NewRateLimiter(client, redis_rate.PerMinute(5), "login")
 	registerLimiter := cache.NewRateLimiter(client, redis_rate.PerHour(5), "register")
 
-	lh := handlers.NewLinksHandler(linkRepo, linkCache, logger)
+	// the JWT secret keys the daily visitor hash; it never leaves the server
+	clicks := services.NewClickRecorder(statsRepo, cfg.JwtSecret, logger)
+
+	lh := handlers.NewLinksHandler(linkRepo, linkCache, clicks, logger)
 	a := handlers.NewAuthHandler(userRepo, sessionRepo, linkRepo, logger)
-	s := handlers.NewStatsHandler(linkRepo, logger)
+	s := handlers.NewStatsHandler(linkRepo, statsRepo, statsCache, logger)
 
 	mux := http.NewServeMux()
 
@@ -78,6 +84,7 @@ func main() {
 	mux.HandleFunc("POST /api/v1/links/shorten", middleware.ResolveOwner(middleware.RateLimit(shortenLimiter, lh.ShortenLink)))
 	mux.HandleFunc("DELETE /api/v1/links", middleware.ResolveOwner(lh.DeleteLinks))
 	mux.HandleFunc("PATCH /api/v1/links/{code}", middleware.ResolveOwner(lh.RenameLink))
+	mux.HandleFunc("GET /api/v1/links/{code}/stats", middleware.ResolveOwner(s.LinkStats))
 	mux.HandleFunc("GET /{code}", lh.RedirectLink)
 
 	srv := http.Server{

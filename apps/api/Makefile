@@ -1,10 +1,14 @@
-.PHONY: build run migrate-up migrate-up-prod migrate-down migrate-new migrate-force
+.PHONY: build run seed migrate-up migrate-up-prod migrate-down migrate-new migrate-force
 
 build: 
 	@go build -o bin/main ./cmd/api
 
 run: 
 	@air
+
+# realistic links and clicks for an existing local account (see cmd/seed); never in production
+seed:
+	@go run ./cmd/seed
 
 migrate-up: 
 	@go run ./cmd/migrate up

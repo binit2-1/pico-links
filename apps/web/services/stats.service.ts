@@ -1,7 +1,13 @@
 import { apiRequest } from "@/lib/api-client";
-import { Stats } from "@/types/stats";
+import type { LinkStats, Stats, StatsRange } from "@/types/stats";
 
 export const statService = {
     stats: () =>
-        apiRequest<Stats>("/api/v1/stats", {method: "GET"})
+        apiRequest<Stats>("/api/v1/stats", { method: "GET" }),
+
+    linkStats: (code: string, range: StatsRange, offset: number, tz: string) =>
+        apiRequest<LinkStats>(
+            `/api/v1/links/${encodeURIComponent(code)}/stats?${new URLSearchParams({ range, offset: String(offset), tz })}`,
+            { method: "GET" },
+        ),
 }
