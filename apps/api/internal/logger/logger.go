@@ -13,15 +13,15 @@ func New(env string) *slog.Logger {
 
 	if env == "production" {
 		h = tint.NewTextHandler(os.Stdout, &tint.Options{
-			AddSource: true,
+			AddSource:  true,
 			TimeFormat: time.Kitchen,
-			Level:     slog.LevelInfo,
+			Level:      slog.LevelInfo,
 		})
 	} else {
 		h = tint.NewTextHandler(os.Stdout, &tint.Options{
-			AddSource: true,
+			AddSource:  true,
 			TimeFormat: time.Kitchen,
-			Level:     slog.LevelDebug,
+			Level:      slog.LevelDebug,
 		})
 	}
 

@@ -5,12 +5,9 @@ import (
 	"math/big"
 )
 
-
-
-
 const alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-func Shortener(length int) (string, error){
+func Shortener(length int) (string, error) {
 	code := make([]byte, length)
 
 	for i := range code {

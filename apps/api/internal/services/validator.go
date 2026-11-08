@@ -20,7 +20,6 @@ func ValidateUrl(originalUrl string) bool {
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
 }
 
-
 const MaxLinkNameLength = 80
 
 func NormalizeLinkName(name *string) (normalized *string, ok bool) {
