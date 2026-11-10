@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type StatsRepo struct {
@@ -291,6 +293,150 @@ func (r *StatsRepo) TopLinks(ctx context.Context, o Owner, w Window, limit int) 
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// Account-wide versions of Summary and Series: every click on a link the owner has.
+// The owner column comes from Owner.filter, never from the request.
+
+func (r *StatsRepo) OwnerSummary(ctx context.Context, o Owner, cur, prev Window) (current, previous Totals, err error) {
+	column, value := o.filter()
+	if column == "" {
+		return current, previous, ErrNotFound
+	}
+	err = r.db.QueryRowContext(ctx, fmt.Sprintf(
+		`SELECT COUNT(*)                     FILTER (WHERE cur AND NOT is_bot),
+		        COUNT(DISTINCT visitor_hash) FILTER (WHERE cur AND NOT is_bot),
+		        COUNT(*)                     FILTER (WHERE cur AND NOT is_bot AND referrer IS NULL),
+		        COUNT(*)                     FILTER (WHERE cur AND is_bot),
+		        COUNT(*)                     FILTER (WHERE NOT cur AND NOT is_bot),
+		        COUNT(DISTINCT visitor_hash) FILTER (WHERE NOT cur AND NOT is_bot),
+		        COUNT(*)                     FILTER (WHERE NOT cur AND NOT is_bot AND referrer IS NULL),
+		        COUNT(*)                     FILTER (WHERE NOT cur AND is_bot)
+		   FROM (SELECT c.is_bot, c.visitor_hash, c.referrer, c.clicked_at >= $2 AS cur
+		           FROM click_events c
+		           JOIN links l ON l.code = c.link_code
+		          WHERE l.%s = $1 AND c.clicked_at >= $3 AND c.clicked_at < $4) e`, column),
+		value, cur.Since, prev.Since, cur.Until,
+	).Scan(
+		&current.Clicks, &current.Visitors, &current.DirectClicks, &current.BotClicks,
+		&previous.Clicks, &previous.Visitors, &previous.DirectClicks, &previous.BotClicks,
+	)
+	return current, previous, err
+}
+
+func (r *StatsRepo) OwnerSeries(ctx context.Context, o Owner, starts []time.Time, until time.Time) ([]SeriesPoint, error) {
+	column, value := o.filter()
+	if column == "" {
+		return nil, ErrNotFound
+	}
+	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(
+		`WITH buckets AS (
+		     SELECT s, LEAD(s, 1, $3::timestamptz) OVER (ORDER BY s) AS e
+		       FROM unnest($2::timestamptz[]) AS s
+		 ),
+		 clicks AS (
+		     SELECT c.clicked_at, c.visitor_hash
+		       FROM click_events c
+		       JOIN links l ON l.code = c.link_code
+		      WHERE l.%s = $1 AND NOT c.is_bot
+		        AND c.clicked_at >= ($2::timestamptz[])[1] AND c.clicked_at < $3
+		 )
+		 SELECT b.s, COUNT(c.clicked_at), COUNT(DISTINCT c.visitor_hash)
+		   FROM buckets b
+		   LEFT JOIN clicks c ON c.clicked_at >= b.s AND c.clicked_at < b.e
+		  GROUP BY b.s
+		  ORDER BY b.s`, column),
+		value, starts, until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]SeriesPoint, 0, len(starts))
+	for rows.Next() {
+		var p SeriesPoint
+		if err := rows.Scan(&p.Start, &p.Clicks, &p.Visitors); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+type LinkActivity struct {
+	Code           string
+	Name           *string
+	OriginalURL    string
+	CreatedAt      time.Time
+	Clicks         int64
+	Visitors       int64
+	PreviousClicks int64
+	Series         []int64 // clicks per bucket, oldest first
+}
+
+// LinkActivity lists the owner's links, including ones without clicks, with their
+// totals for the current and previous window and clicks per bucket of the current one.
+// The most clicked come first; ties go to the newest link.
+func (r *StatsRepo) LinkActivity(ctx context.Context, o Owner, cur, prev Window, starts []time.Time, limit int) ([]LinkActivity, error) {
+	column, value := o.filter()
+	if column == "" {
+		return nil, ErrNotFound
+	}
+	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(
+		`WITH totals AS (
+		     SELECT c.link_code AS code,
+		            COUNT(*)                     FILTER (WHERE c.clicked_at >= $3) AS cur,
+		            COUNT(DISTINCT c.visitor_hash) FILTER (WHERE c.clicked_at >= $3) AS visitors,
+		            COUNT(*)                     FILTER (WHERE c.clicked_at < $3) AS prev
+		       FROM click_events c
+		       JOIN links l ON l.code = c.link_code
+		      WHERE l.%[1]s = $1 AND NOT c.is_bot AND c.clicked_at >= $2 AND c.clicked_at < $4
+		      GROUP BY c.link_code
+		 ),
+		 ranked AS (
+		     SELECT l.code, l.name, l.original_url, l.created_at,
+		            COALESCE(t.cur, 0) AS cur, COALESCE(t.visitors, 0) AS visitors, COALESCE(t.prev, 0) AS prev
+		       FROM links l
+		       LEFT JOIN totals t ON t.code = l.code
+		      WHERE l.%[1]s = $1
+		      ORDER BY cur DESC, l.created_at DESC
+		      LIMIT $6
+		 ),
+		 buckets AS (
+		     SELECT s, LEAD(s, 1, $4::timestamptz) OVER (ORDER BY s) AS e
+		       FROM unnest($5::timestamptz[]) AS s
+		 ),
+		 per_bucket AS (
+		     SELECT r.code, b.s, COUNT(c.id) AS n
+		       FROM ranked r
+		      CROSS JOIN buckets b
+		       LEFT JOIN click_events c
+		              ON c.link_code = r.code AND NOT c.is_bot
+		             AND c.clicked_at >= b.s AND c.clicked_at < b.e
+		      GROUP BY r.code, b.s
+		 )
+		 SELECT r.code, r.name, r.original_url, r.created_at, r.cur, r.visitors, r.prev,
+		        (SELECT array_agg(p.n ORDER BY p.s) FROM per_bucket p WHERE p.code = r.code)
+		   FROM ranked r
+		  ORDER BY r.cur DESC, r.created_at DESC`, column),
+		value, prev.Since, cur.Since, cur.Until, starts, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	types := pgtype.NewMap()
+	out := []LinkActivity{}
+	for rows.Next() {
+		var a LinkActivity
+		if err := rows.Scan(&a.Code, &a.Name, &a.OriginalURL, &a.CreatedAt, &a.Clicks, &a.Visitors, &a.PreviousClicks, types.SQLScanner(&a.Series)); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
 	}
 	return out, rows.Err()
 }

@@ -59,3 +59,6 @@ export default function PeriodPicker({
     </div>
   )
 }
+
+// The range's length in words, for "vs the previous 7 days".
+export const PERIOD_WORDS: Record<StatsRange, string> = { "24h": "24 hours", "7d": "7 days", "30d": "30 days", "90d": "90 days" }

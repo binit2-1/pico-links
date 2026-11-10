@@ -43,3 +43,29 @@ export interface LinkStats {
   top_links: BreakdownRow[] // labels are link codes
   heatmap: number[][] // [weekday 0 = Sunday][hour]
 }
+
+export interface LinkActivity {
+  code: string
+  name: string | null
+  short_url: string
+  original_url: string
+  created_at: string
+  clicks: number
+  visitors: number
+  previous_clicks: number
+  series: number[] // clicks per bucket, aligned with OverviewStats.series
+}
+
+// Account-wide numbers for every link the user owns.
+export interface OverviewStats {
+  range: StatsRange
+  offset: number
+  timezone: string
+  bucket: "hour" | "day"
+  from: string
+  to: string // exclusive
+  current: Totals
+  previous: Totals
+  series: SeriesPoint[]
+  links: LinkActivity[] // most clicked first, links without clicks included
+}

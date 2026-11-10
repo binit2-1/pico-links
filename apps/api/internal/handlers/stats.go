@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/binit2-1/pico-links/apps/api/internal/cache"
+	"github.com/binit2-1/pico-links/apps/api/internal/config"
 	"github.com/binit2-1/pico-links/apps/api/internal/httpx"
 	"github.com/binit2-1/pico-links/apps/api/internal/middleware"
 	"github.com/binit2-1/pico-links/apps/api/internal/repository"
@@ -96,6 +97,47 @@ func (sr statsRange) buckets(now time.Time, offset int) (starts []time.Time, cur
 	return starts, cur, prev
 }
 
+type period struct {
+	rangeName string
+	offset    int
+	tz        string
+	sr        statsRange
+	loc       *time.Location
+}
+
+// parsePeriod reads ?range=7d&offset=0&tz=Asia/Kolkata. On bad input it returns the
+// message for a 400.
+func parsePeriod(r *http.Request) (period, string) {
+	q := r.URL.Query()
+	p := period{rangeName: q.Get("range"), tz: q.Get("tz")}
+	if p.rangeName == "" {
+		p.rangeName = "7d"
+	}
+	sr, ok := statsRanges[p.rangeName]
+	if !ok {
+		return p, "range must be one of 24h, 7d, 30d, 90d"
+	}
+	p.sr = sr
+
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > maxOffset {
+			return p, "offset must be between 0 and 52"
+		}
+		p.offset = n
+	}
+
+	if p.tz == "" {
+		p.tz = "UTC"
+	}
+	loc, err := time.LoadLocation(p.tz)
+	if err != nil || p.tz == "Local" {
+		return p, "tz must be an IANA timezone such as Asia/Kolkata"
+	}
+	p.loc = loc
+	return p, ""
+}
+
 func ownerKey(o repository.Owner) string {
 	if o.UserId != nil {
 		return "u:" + *o.UserId
@@ -116,36 +158,13 @@ func (s StatsHandler) LinkStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	q := r.URL.Query()
-	rangeName := q.Get("range")
-	if rangeName == "" {
-		rangeName = "7d"
-	}
-	sr, ok := statsRanges[rangeName]
-	if !ok {
-		httpx.Error(w, http.StatusBadRequest, "range must be one of 24h, 7d, 30d, 90d", httpx.CodeValidationFailed)
+	p, msg := parsePeriod(r)
+	if msg != "" {
+		httpx.Error(w, http.StatusBadRequest, msg, httpx.CodeValidationFailed)
 		return
 	}
-
-	offset := 0
-	if v := q.Get("offset"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > maxOffset {
-			httpx.Error(w, http.StatusBadRequest, "offset must be between 0 and 52", httpx.CodeValidationFailed)
-			return
-		}
-		offset = n
-	}
-
-	tz := q.Get("tz")
-	if tz == "" {
-		tz = "UTC"
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil || tz == "Local" {
-		httpx.Error(w, http.StatusBadRequest, "tz must be an IANA timezone such as Asia/Kolkata", httpx.CodeValidationFailed)
-		return
-	}
+	rangeName, offset, tz, sr, loc := p.rangeName, p.offset, p.tz, p.sr, p.loc
+	var err error
 
 	// the key includes the owner and is only written after OwnsLink passed; it also
 	// includes the link's version, which every new click bumps
@@ -267,6 +286,94 @@ func (s StatsHandler) build(r *http.Request, code string, owner repository.Owner
 		resp.TopLinks[i] = BreakdownDTO{Label: t.Code, Clicks: t.Clicks, Visitors: t.Visitors}
 	}
 
+	return resp, nil
+}
+
+// overviewLinksLimit bounds the links listed on the account overview.
+const overviewLinksLimit = 500
+
+// Overview serves GET /api/v1/stats/overview?range=7d&offset=0&tz=Asia/Kolkata: totals and
+// a series across all of the owner's links, and every link with its own numbers. Not
+// cached: the cache is versioned per link, so an account-wide entry could not be invalidated.
+func (s StatsHandler) Overview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	log := s.logger.With("request_id", middleware.RequestID(ctx))
+
+	owner, ok := ownerFromContext(ctx)
+	if !ok {
+		log.Error("overview: no owner in context, route is missing the OWNER middleware")
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+
+	p, msg := parsePeriod(r)
+	if msg != "" {
+		httpx.Error(w, http.StatusBadRequest, msg, httpx.CodeValidationFailed)
+		return
+	}
+
+	resp, err := s.buildOverview(r, owner, p, time.Now().In(p.loc))
+	if err != nil {
+		log.Error("overview: query failed", "range", p.rangeName, "offset", p.offset, "err", err)
+		httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+		return
+	}
+	httpx.Success(w, http.StatusOK, "Overview fetched", resp)
+}
+
+func (s StatsHandler) buildOverview(r *http.Request, owner repository.Owner, p period, now time.Time) (OverviewResponse, error) {
+	ctx := r.Context()
+	starts, cur, prev := p.sr.buckets(now, p.offset)
+
+	current, previous, err := s.stats.OwnerSummary(ctx, owner, cur, prev)
+	if err != nil {
+		return OverviewResponse{}, err
+	}
+	series, err := s.stats.OwnerSeries(ctx, owner, starts, cur.Until)
+	if err != nil {
+		return OverviewResponse{}, err
+	}
+	links, err := s.stats.LinkActivity(ctx, owner, cur, prev, starts, overviewLinksLimit)
+	if err != nil {
+		return OverviewResponse{}, err
+	}
+
+	bucket := "day"
+	if p.sr.hourly {
+		bucket = "hour"
+	}
+	appURL := config.MustLoad().AppUrl
+	resp := OverviewResponse{
+		Range:    p.rangeName,
+		Offset:   p.offset,
+		Timezone: p.tz,
+		Bucket:   bucket,
+		From:     cur.Since.In(p.loc).Format(wallClock),
+		To:       cur.Until.In(p.loc).Format(wallClock),
+		Current:  totalsDTO(current),
+		Previous: totalsDTO(previous),
+		Series:   make([]SeriesPointDTO, len(series)),
+		Links:    make([]LinkActivityDTO, len(links)),
+	}
+	for i, pt := range series {
+		resp.Series[i] = SeriesPointDTO{Time: pt.Start.In(p.loc).Format(wallClock), Clicks: pt.Clicks, Visitors: pt.Visitors}
+	}
+	for i, l := range links {
+		resp.Links[i] = LinkActivityDTO{
+			Code:           l.Code,
+			Name:           l.Name,
+			ShortURL:       appURL + l.Code,
+			OriginalURL:    l.OriginalURL,
+			CreatedAt:      l.CreatedAt,
+			Clicks:         l.Clicks,
+			Visitors:       l.Visitors,
+			PreviousClicks: l.PreviousClicks,
+			Series:         l.Series,
+		}
+		if resp.Links[i].Series == nil {
+			resp.Links[i].Series = []int64{}
+		}
+	}
 	return resp, nil
 }
 

@@ -83,12 +83,12 @@ const DashboardShell = ({ user, children }: { user: UserMe; children: ReactNode 
         defaultOpen={defaultOpen}
         onOpenChange={saveOpen}
         peekable
-        className="h-dvh min-h-0 overflow-hidden bg-kumo-recessed text-kumo-default [--sidebar-bg:var(--color-kumo-recessed)]"
+        className="h-dvh min-h-0 overflow-clip bg-kumo-recessed text-kumo-default [--sidebar-bg:var(--color-kumo-recessed)]"
       >
         <AppSidebar pathname={pathname} />
-        <div className="flex min-w-0 flex-1 flex-col bg-kumo-base md:m-2 md:rounded-xl md:ring md:ring-kumo-line">
+        <div className="flex min-w-0 flex-1 flex-col overflow-clip bg-kumo-base md:m-2 md:rounded-xl md:ring md:ring-kumo-line">
           <TopBar user={user} onLogout={handleLogout} loggingOut={loggingOut} />
-          <main className="min-h-0 flex-1 overflow-y-auto">
+          <main data-scroller className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-12">{children}</div>
           </main>
         </div>

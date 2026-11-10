@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
 import { Wordmark } from "@/components/logo";
 import ThemeToggle from "@/components/theme-toggle";
 import { buttonClass } from "@/components/ui/button";
+import { readAuthHint } from "@/lib/auth-hint";
 import { GITHUB_URL } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { authService } from "@/services/auth.service";
@@ -22,12 +23,18 @@ const SiteHeader = ({ dark = false, themed = false }: { dark?: boolean; themed?:
   );
   const [auth, setAuth] = useState<AuthState>("unknown");
 
-  useEffect(() => {
+  // Before paint, trust the hint from the last visit; then confirm with the API.
+  useLayoutEffect(() => {
+    const hint = readAuthHint();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the hint lives in localStorage, unknown to the static HTML
+    if (hint !== null) setAuth(hint ? "in" : "out");
     authService
       .me()
       .then(() => setAuth("in"))
       .catch(() => setAuth("out"));
   }, []);
+
+  const skeleton = dark ? "bg-white/10" : themed ? "bg-kumo-tint" : "bg-neutral-100";
 
   return (
     <header className="w-full">
@@ -44,13 +51,10 @@ const SiteHeader = ({ dark = false, themed = false }: { dark?: boolean; themed?:
           >
             <GithubLogoIcon aria-hidden className="size-4" />
           </a>
-          <div
-            className={cn(
-              "flex items-center gap-1 transition-opacity duration-300",
-              auth === "unknown" ? "opacity-0" : "opacity-100",
-            )}
-          >
-            {auth === "in" ? (
+          <div className="flex items-center gap-1">
+            {auth === "unknown" ? (
+              <span role="status" aria-label="Checking sign-in" className={cn("ml-1 h-8 w-24 animate-pulse rounded-lg", skeleton)} />
+            ) : auth === "in" ? (
               <Link href="/dashboard" className={buttonClass("primary", "sm", "ml-1")}>
                 Dashboard
               </Link>

@@ -7,6 +7,7 @@ import { Check, Copy, CornerDownRight, Link2, LoaderCircle, Pencil, Trash2 } fro
 import { Input } from "@cloudflare/kumo/components/input";
 import { Pagination as KumoPagination } from "@cloudflare/kumo/components/pagination";
 import PageHeader, { cardClass } from "@/components/dashboard/page-header";
+import Skeleton from "@/components/dashboard/skeleton";
 import Button from "@/components/ui/button";
 import { NEW_LINK_EVENT } from "@/lib/new-link";
 import { isValidUrl } from "@/lib/url-validation";
@@ -39,6 +40,50 @@ const CopyButton = ({ copied, label, onCopy, children }: { copied: boolean; labe
     {copied ? <Check className="size-3.5 text-kumo-success" /> : <Copy className="size-3.5" />}
     {children && (copied ? "Copied" : children)}
   </Button>
+);
+
+// Placeholder rows shaped like the real ones: checkbox, name/short URL/destination, clicks, date.
+const LinkRowsSkeleton = ({ rows = PAGE_SIZE }: { rows?: number }) => (
+  <div aria-label="Loading links" role="status">
+    <div className="h-10 border-y border-kumo-line bg-kumo-recessed/60" />
+    <ul className="divide-y divide-kumo-line">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-center gap-4 px-6 py-3">
+          <Skeleton width={100} className="size-4! shrink-0 rounded" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2 py-0.5">
+            <Skeleton width={[34, 26, 40, 30, 22][i % 5]} className="h-3.5" />
+            <Skeleton width={[58, 46, 64, 52, 40][i % 5]} className="h-3" />
+          </div>
+          <div className="hidden w-16 lg:block"><Skeleton width={50} className="ml-auto h-3" /></div>
+          <div className="hidden w-28 lg:block"><Skeleton width={70} className="h-3" /></div>
+          <div className="w-[6.75rem]"><Skeleton width={100} className="h-6 rounded-lg" /></div>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
+// The whole links page before the session check finishes (see ShellSkeleton).
+export const LinksSkeleton = () => (
+  <>
+    <PageHeader title="Links" />
+    <div className={cn(cardClass, "p-6")}>
+      <div className="w-32"><Skeleton width={100} className="h-3.5" /></div>
+      <div className="mt-2.5 w-64"><Skeleton width={100} className="h-3" /></div>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <div className="flex-1"><Skeleton width={100} className="h-9 rounded-lg" /></div>
+        <div className="sm:w-48"><Skeleton width={100} className="h-9 rounded-lg" /></div>
+        <div className="sm:w-24"><Skeleton width={100} className="h-10 rounded-lg" /></div>
+      </div>
+    </div>
+    <div className={cn(cardClass, "mt-8 overflow-hidden")}>
+      <div className="flex items-center justify-between gap-3 px-6 py-4">
+        <div className="w-24"><Skeleton width={100} className="h-3.5" /></div>
+        <div className="w-60"><Skeleton width={100} className="h-8 rounded-lg" /></div>
+      </div>
+      <LinkRowsSkeleton />
+    </div>
+  </>
 );
 
 const LinkWorkspace = () => {
@@ -265,7 +310,9 @@ const LinkWorkspace = () => {
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
           <h2 id="your-links-heading" className="text-sm font-medium text-kumo-default">
             Your links
-            <span className="ml-2 font-normal text-kumo-inactive tabular-nums"><NumberFlow value={pagination.total} /></span>
+            <span className="ml-2 font-normal text-kumo-inactive tabular-nums">
+              {loading && pagination.total === 0 ? <span className="inline-block w-5 align-middle"><Skeleton width={100} className="h-3" /></span> : <NumberFlow value={pagination.total} />}
+            </span>
           </h2>
           <Input
             type="search"
@@ -280,11 +327,7 @@ const LinkWorkspace = () => {
 
         {deleteError && <p role="alert" className="px-6 pb-3 text-sm text-kumo-danger">{deleteError}</p>}
 
-        {loading && (
-          <div aria-label="Loading links" className="flex flex-col gap-2 border-t border-kumo-line p-6">
-            {[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-md bg-kumo-tint" />)}
-          </div>
-        )}
+        {loading && <LinkRowsSkeleton />}
 
         {!loading && loadError && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-kumo-line px-6 py-4">

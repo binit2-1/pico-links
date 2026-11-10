@@ -1,7 +1,7 @@
 "use client"
 
 import DashboardShell from "@/components/dashboard-shell";
-import Loader from "@/components/ui/loader";
+import ShellSkeleton from "@/components/dashboard/shell-skeleton";
 import { ThemeScope } from "@/components/theme-toggle";
 import { authService } from "@/services/auth.service";
 import type { UserMe } from "@/types/user";
@@ -28,9 +28,7 @@ export default function Layout({children}: {children: React.ReactNode}) {
         <>
             <ThemeScope />
             {user === null ? (
-                <div className="flex h-dvh w-full items-center justify-center bg-kumo-base">
-                    <Loader/>
-                </div>
+                <ShellSkeleton />
             ) : (
                 <DashboardShell user={user}>{children}</DashboardShell>
             )}

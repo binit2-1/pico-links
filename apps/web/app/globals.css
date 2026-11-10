@@ -154,10 +154,6 @@
     @apply font-sans;
   }
 }
-@keyframes loader {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(300%); }
-}
 
 /* Brand button, built the way Kumo builds its primary button: a top-to-bottom gradient,
    a 1px ring in a darker shade and a 1px inner top highlight. No drop shadow or press
@@ -175,19 +171,15 @@
   }
 }
 
-/* Active sidebar item: boxed with the brand button treatment (gradient, ring, inner
-   highlight, no shadow). Unlayered on purpose so it beats Kumo's active-background utility. */
+/* Active sidebar item: a neutral pill with ink text. The brand colour is kept for data
+   and the primary button, not for navigation chrome. Unlayered on purpose so it beats
+   Kumo's active-background utility. */
 [data-sidebar="menu-button"][data-active] {
-  color: #fff;
-  background: var(--brand-gradient);
-  box-shadow:
-    0 0 0 1px var(--brand-ring),
-    inset 0 1px 0 0 var(--brand-highlight);
-}
-[data-sidebar="menu-button"][data-active]:hover {
-  background: var(--brand-gradient-hover);
+  color: var(--color-kumo-default);
+  background: var(--color-kumo-tint);
+  font-weight: 500;
 }
 [data-sidebar="menu-button"][data-active] svg {
   opacity: 1;
-  color: #fff;
+  color: var(--color-kumo-default);
 }

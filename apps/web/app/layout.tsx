@@ -52,12 +52,22 @@ const jsonLd = {
   offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 };
 
+// Runs before first paint on the static HTML, so the loading skeletons of the themed pages
+// already use the saved theme and sidebar width. ThemeScope (lib/theme.ts) takes over after
+// hydration and uses the same storage keys.
+const prePaint = `try{if(/^\\/(dashboard|login|register)(\\/|$)/.test(location.pathname)){var d=document.documentElement,t=localStorage.getItem("dashboard-theme");d.dataset.mode=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(localStorage.getItem("sidebar-collapsed")==="1")d.dataset.sidebarCollapsed=""}}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      // the pre-paint script adds data attributes React doesn't know about
+      suppressHydrationWarning
       className={`${instrumentSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: prePaint }} />
+      </head>
       <body className="min-h-full flex flex-col bg-background font-normal text-foreground">
         {children}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />

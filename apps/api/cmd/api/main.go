@@ -86,6 +86,7 @@ func main() {
 	mux.HandleFunc("DELETE /api/v1/links", middleware.ResolveOwner(lh.DeleteLinks))
 	mux.HandleFunc("PATCH /api/v1/links/{code}", middleware.ResolveOwner(lh.RenameLink))
 	mux.HandleFunc("GET /api/v1/links/{code}/stats", middleware.ResolveOwner(s.LinkStats))
+	mux.HandleFunc("GET /api/v1/stats/overview", middleware.ResolveOwner(s.Overview))
 	mux.HandleFunc("GET /{code}", lh.RedirectLink)
 
 	srv := http.Server{

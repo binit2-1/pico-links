@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { LayerCard } from "@cloudflare/kumo/components/layer-card"
 import MetricIcon, { metricLabel } from "@/components/dashboard/metric-icon"
 import Skeleton from "@/components/dashboard/skeleton"
 import type { BreakdownRow } from "@/types/stats"
@@ -59,8 +58,7 @@ export default function WorldMap({ countries }: { countries: BreakdownRow[] | nu
   }
 
   return (
-    <LayerCard aria-label="Clicks by country map" className="flex h-full flex-col">
-      <LayerCard.Primary className="relative flex flex-1 flex-col justify-center p-2 sm:p-4">
+    <div aria-label="Clicks by country map" className="relative flex h-full flex-col justify-center">
         {paths === null ? (
           <Skeleton className="aspect-2/1 h-auto! rounded-lg" />
         ) : (
@@ -80,7 +78,7 @@ export default function WorldMap({ countries }: { countries: BreakdownRow[] | nu
           ref={tooltipRef}
           role="tooltip"
           hidden={!hoveredId}
-          className="pointer-events-none absolute top-0 left-0 z-10 flex items-center gap-2 rounded-lg bg-kumo-base px-2.5 py-1.5 text-xs whitespace-nowrap text-kumo-default shadow-md ring ring-kumo-line"
+          className={"pointer-events-none absolute top-0 left-0 z-10 flex items-center gap-2 rounded-lg bg-kumo-base px-2.5 py-1.5 text-xs whitespace-nowrap text-kumo-default shadow-md ring ring-kumo-line" /* taste-skill-ignore: tooltip floats */}
         >
           {hoveredId && (
             <>
@@ -90,7 +88,6 @@ export default function WorldMap({ countries }: { countries: BreakdownRow[] | nu
             </>
           )}
         </div>
-      </LayerCard.Primary>
-    </LayerCard>
+    </div>
   )
 }
