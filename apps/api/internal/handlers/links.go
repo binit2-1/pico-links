@@ -73,6 +73,21 @@ func (lh LinksHandler) ShortenLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if owner.AnonymousId != nil {
+		count, err := lh.links.CountByOwner(ctx, owner)
+		if err != nil {
+			log.Error("count: error fetching the count")
+			httpx.Error(w, http.StatusInternalServerError, "Internal Server Error", httpx.CodeInternalError)
+			return
+		}
+
+		if count >= 5 {
+			log.Warn("shorten: guest shorten limit reached")
+			httpx.Error(w, http.StatusForbidden, "Limit Reached", httpx.CodeGuestLimitReached)
+			return
+		}
+	}
+
 	var req ShortenLinkRequest
 
 	err := json.NewDecoder(r.Body).Decode(&req)

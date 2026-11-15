@@ -19,6 +19,7 @@ const (
 	CodeForbidden        Code = "forbidden"
 	CodeConflict         Code = "conflict"
 	CodeRateLimited      Code = "rate_limited"
+	CodeGuestLimitReached     Code = "guest_limit_reached"
 )
 
 type errorEnvelop struct {

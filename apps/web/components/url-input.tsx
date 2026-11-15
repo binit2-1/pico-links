@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy, LoaderCircle, X } from "lucide-react";
 import { ArrowRightIcon, ArrowUpRightIcon } from "@phosphor-icons/react/dist/ssr";
@@ -9,6 +9,7 @@ import { linksService } from "@/services/links.service";
 import { isValidUrl } from "@/lib/url-validation";
 import { buttonClass } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ApiError, ErrorCode } from "@/lib/api-client";
 
 const STATUS_RESET_MS = 2000;
 const MAX_LINKS = 5;
@@ -23,8 +24,17 @@ const UrlInput = () => {
   const [url, setUrl] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
+  const [limitReached, setLimitReached] = useState(false);
+  const limitDialog = useRef<HTMLDialogElement>(null);
   const [links, setLinks] = useState<ShortenLinkResponse[]>([]);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    const dialog = limitDialog.current;
+    if (!dialog) return;
+    if (limitReached && !dialog.open) dialog.showModal();
+    if (!limitReached && dialog.open) dialog.close();
+  }, [limitReached]);
 
   useEffect(() => {
     if (status !== "success") return;
@@ -56,6 +66,7 @@ const UrlInput = () => {
 
     setStatus("loading");
     setError("");
+    setLimitReached(false);
 
     try {
       const link = await linksService.shortenLink({ original_url: url });
@@ -65,6 +76,11 @@ const UrlInput = () => {
       setUrl("");
       setStatus("success");
     } catch (err) {
+      if (err instanceof ApiError && err.code === ErrorCode.GuestLimitReached) {
+        setLimitReached(true);
+        setStatus("idle");
+        return;
+      }
       setError(err instanceof Error ? err.message : "Failed to create link");
       setStatus("error");
     }
@@ -86,7 +102,7 @@ const UrlInput = () => {
   };
 
   return (
-    <div className="w-full">
+    <div className="relative w-full">
       <form onSubmit={handleSubmit} noValidate>
         <div className="relative">
           <input
@@ -102,6 +118,7 @@ const UrlInput = () => {
             value={url}
             onChange={(e) => {
               setUrl(e.target.value);
+              setLimitReached(false);
               if (status === "error") setStatus("idle");
             }}
             className={cn(
@@ -132,9 +149,34 @@ const UrlInput = () => {
       <p id="url-error" role="status" className="mt-3 min-h-4 text-xs text-red-400">
         {status === "error" && error}
       </p>
+      <dialog
+        ref={limitDialog}
+        onClose={() => setLimitReached(false)}
+        onClick={(e) => e.target === e.currentTarget && setLimitReached(false)}
+        aria-labelledby="limit-title"
+        className="m-auto w-[calc(100%-3rem)] max-w-sm rounded-xl border border-neutral-800 bg-neutral-900 p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+      >
+        <div className="p-6">
+          <h2 id="limit-title" className="text-base font-medium">You&apos;ve reached the free limit</h2>
+          <p className="mt-2 text-sm text-neutral-400">
+            Guests can create up to {MAX_LINKS} links. Log in or sign up to keep shortening.
+          </p>
+          <div className="mt-6 flex items-center gap-2">
+            <Link href="/login" className={buttonClass("primary", "default", "flex-1")}>Log in</Link>
+            <Link href="/register" className={buttonClass("secondary", "default", "flex-1")}>Sign up</Link>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLimitReached(false)}
+            className="mt-4 w-full cursor-pointer text-xs text-neutral-500 outline-none transition-colors hover:text-neutral-300"
+          >
+            Not now
+          </button>
+        </div>
+      </dialog>
 
       <div
-        className="grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none"
+        className="absolute inset-x-0 top-full grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none"
         style={{ gridTemplateRows: links.length > 0 ? "1fr" : "0fr" }}
       >
         <div className="overflow-hidden">
