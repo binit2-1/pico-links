@@ -30,6 +30,24 @@ func NewAuthHandler(users *repository.UserRepo, sessions *repository.SessionRepo
 	}
 }
 
+// claimGuestLinks moves links made as a guest onto the user. It sets a header
+// (clearing the cookie), so call it before the response is written.
+func (a AuthHandler) claimGuestLinks(w http.ResponseWriter, r *http.Request, log *slog.Logger, userID, op string) {
+	c, err := r.Cookie("guest_token")
+	if err != nil || uuid.Validate(c.Value) != nil {
+		return
+	}
+
+	n, err := a.links.ClaimGuestLinks(r.Context(), userID, c.Value)
+	if err != nil {
+		log.Error(op+": claim guest links failed", "user_id", userID, "err", err)
+		return
+	}
+
+	log.Info(op+": guest links claimed", "user_id", userID, "count", n)
+	services.ClearGuestCookie(w) // only clear after a successful claim
+}
+
 func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	log := a.logger.With("request_id", middleware.RequestID(ctx))
@@ -56,7 +74,7 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err = a.users.Create(ctx, req.Username, req.Email, hashed_password)
+	userID, err := a.users.Create(ctx, req.Username, req.Email, hashed_password)
 
 	if errors.Is(err, repository.ErrEmailTaken) {
 		log.Warn("register: duplicate email", "username", req.Username)
@@ -77,6 +95,8 @@ func (a AuthHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Info("register: user created", "username", req.Username)
+
+	a.claimGuestLinks(w, r, log, userID, "register")
 
 	httpx.Success(w, http.StatusCreated, "User created successfully", RegisterResponse{
 		Username: req.Username,
@@ -152,16 +172,7 @@ func (a AuthHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 
 	services.SetAuthCookie(w, accessToken, refreshToken, 15*60, 30*24*60*60)
 
-	//claim links made as guest
-	if c, err := r.Cookie("guest_token"); err == nil && uuid.Validate(c.Value) == nil {
-		n, err := a.links.ClaimGuestLinks(ctx, user.ID, c.Value)
-		if err != nil {
-			log.Error("login: claim guest links failed", "user_id", user.ID, "err", err)
-		} else {
-			log.Info("login: guest links claimed", "user_id", user.ID, "count", n)
-			services.ClearGuestCookie(w) // only clear after a successful claim
-		}
-	}
+	a.claimGuestLinks(w, r, log, user.ID, "login")
 
 	httpx.Success(w, http.StatusOK, "Login successful", LoginResponse{
 		Email:    user.Email,

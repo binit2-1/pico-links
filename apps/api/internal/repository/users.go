@@ -21,19 +21,20 @@ type User struct {
 	Password string // hashed; only filled by GetByEmail
 }
 
-func (r *UserRepo) Create(ctx context.Context, username, email, hashedPassword string) error {
-	_, err := r.db.ExecContext(ctx,
-		`INSERT INTO users (username, email, password) VALUES ($1, $2, $3)`,
+func (r *UserRepo) Create(ctx context.Context, username, email, hashedPassword string) (string, error) {
+	var id string
+	err := r.db.QueryRowContext(ctx,
+		`INSERT INTO users (username, email, password) VALUES ($1, $2, $3) RETURNING id`,
 		username, email, hashedPassword,
-	)
+	).Scan(&id)
 
 	if pgCode(err) == pgUniqueViolation {
 		if pgConstraint(err) == constraintUsersUsername {
-			return ErrUsernameTaken
+			return "", ErrUsernameTaken
 		}
-		return ErrEmailTaken
+		return "", ErrEmailTaken
 	}
-	return err
+	return id, err
 }
 
 // GetByEmail is used for login, so it includes the password hash.
